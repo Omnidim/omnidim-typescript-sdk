@@ -91,9 +91,15 @@ export class HttpClient {
     if (hasBody && !isForm) headers["Content-Type"] = "application/json";
 
     const controller = new AbortController();
-    const onAbort = () => controller.abort();
+    // Remember the first abort cause, even if the other signal fires before fetch rejects.
+    let callerAborted = false;
+    const onAbort = () => {
+      if (controller.signal.aborted) return;
+      callerAborted = true;
+      controller.abort();
+    };
     if (options.signal) {
-      if (options.signal.aborted) controller.abort();
+      if (options.signal.aborted) onAbort();
       else options.signal.addEventListener("abort", onAbort, { once: true });
     }
     const timer = setTimeout(() => controller.abort(), this.timeout);
@@ -107,7 +113,6 @@ export class HttpClient {
         signal: controller.signal,
       });
     } catch (err) {
-      const callerAborted = options.signal?.aborted;
       const timedOut = controller.signal.aborted && !callerAborted;
       throw new OmniDimensionError(
         0,

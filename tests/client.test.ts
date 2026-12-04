@@ -238,6 +238,39 @@ describe("errors", () => {
     expect((err as OmniDimensionError).message).toMatch(/timed out/);
   });
 
+  it("keeps the timeout cause when the caller aborts before fetch rejects", async () => {
+    const caller = new AbortController();
+    const fetch = vi.fn((_url: string, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          caller.abort();
+          reject(new DOMException("aborted", "AbortError"));
+        }, { once: true });
+      });
+    }) as unknown as typeof fetch;
+    const c = new HttpClient({ apiKey: "test-api-key-1234", fetch, timeout: 5 });
+    await expect(c.request("GET", "/agents", { signal: caller.signal })).rejects.toMatchObject({
+      name: "OmniDimensionError",
+      status: 0,
+      message: "Request to GET /agents timed out after 5ms",
+    });
+  });
+
+  it("recognizes a signal that was aborted before the request started", async () => {
+    const caller = new AbortController();
+    caller.abort();
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.signal?.aborted).toBe(true);
+      throw new DOMException("aborted", "AbortError");
+    }) as unknown as typeof fetch;
+    const c = new HttpClient({ apiKey: "test-api-key-1234", fetch });
+    await expect(c.request("GET", "/agents", { signal: caller.signal })).rejects.toMatchObject({
+      name: "OmniDimensionError",
+      status: 0,
+      message: "Request to GET /agents was aborted",
+    });
+  });
+
   it("distinguishes caller abort from request timeout", async () => {
     const fetch = vi.fn((_url: string, init?: RequestInit) => {
       return new Promise<Response>((_resolve, reject) => {
