@@ -1,4 +1,4 @@
-# @omnidim-ai/sdk
+# OmniDimension TypeScript SDK
 
 Official JavaScript and TypeScript SDK for the [OmniDimension](https://omnidim.io) voice-AI REST API. Build voice AI agents, dispatch calls, run bulk call campaigns, build workflows, and manage knowledge bases, phone numbers, and WhatsApp from Node.js.
 
