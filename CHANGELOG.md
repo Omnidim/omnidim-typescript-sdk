@@ -4,6 +4,13 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.1](https://github.com/Omnidim/omnidim-typescript-sdk/compare/v0.9.0...v0.9.1) (2026-12-11)
+
+
+### Fixed
+
+* lead with the OmniDimension name and link the docs on npm ([#101](https://github.com/Omnidim/omnidim-typescript-sdk/issues/101)) ([ec30f31](https://github.com/Omnidim/omnidim-typescript-sdk/commit/ec30f31d960021424f492c4107d782f7aee5180c))
+
 ## [0.9.0] - 2026-11-19
 
 ### Added
