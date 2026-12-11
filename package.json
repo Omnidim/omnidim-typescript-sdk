@@ -33,9 +33,12 @@
     "voice-agent",
     "sdk",
     "rest-api",
-    "typescript"
+    "typescript",
+    "phone-calls",
+    "call-campaigns",
+    "whatsapp"
   ],
-  "homepage": "https://omnidim.io",
+  "homepage": "https://docs.omnidim.io/docs/sdks/typescript",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Omnidim/omnidim-typescript-sdk.git"
