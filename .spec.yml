@@ -1,4 +1,4 @@
 # Spec used to generate src/generated/types.ts. Run `npm run regen` to refresh.
 openapi_spec_url: https://docs.omnidim.io/openapi.yaml
-openapi_spec_hash: "c2d9d79d840f5c3a827c86eb80d7ce6efaebe86412fcc98e9574025e1b32feff"
+openapi_spec_hash: "100c01983760eace309b7c13c3d9f96f7a49c44e19e7441f54e415e2dffc1683"
 generator: openapi-typescript
