@@ -38,3 +38,15 @@ describe("importNumber timeout", () => {
     expect(await importOutcomeAfter(5_000, 5_000)).toMatch(/timed out after 5000ms/);
   });
 });
+
+describe("timeout of every other call", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("gives up after 60 seconds", async () => {
+    const client = new OmniDimension({ apiKey: "test-api-key-1234", fetch: neverAnswers });
+    const outcome = expect(client.agents.list()).rejects.toThrow(/timed out after 60000ms/);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await outcome;
+  });
+});
