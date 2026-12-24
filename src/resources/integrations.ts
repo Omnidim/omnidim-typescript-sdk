@@ -1,5 +1,5 @@
 import type { HttpClient } from "../http.js";
-import type { QueryOf, ResultOf } from "../types.js";
+import type { BodyOf, QueryOf, ResultOf } from "../types.js";
 
 export type HttpVerb = "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
 
@@ -109,5 +109,21 @@ export class Integrations {
       "DELETE",
       `/agents/${agentId}/integrations/${integrationId}`,
     );
+  }
+
+  get(integrationId: number | string, query?: QueryOf<"getIntegration">) {
+    return this.http.request<ResultOf<"getIntegration">>("GET", `/integrations/${integrationId}`, { query });
+  }
+
+  listCalendlyEventTypes(integrationId: number | string, query?: QueryOf<"listCalendlyEventTypes">) {
+    return this.http.request<ResultOf<"listCalendlyEventTypes">>("GET", `/integrations/${integrationId}/calendly-event-types`, { query });
+  }
+
+  updateCalendly(integrationId: number | string, body: BodyOf<"updateCalendlyIntegration">, query?: QueryOf<"updateCalendlyIntegration">) {
+    return this.http.request<ResultOf<"updateCalendlyIntegration">>("PATCH", `/integrations/calendly/${integrationId}`, { body, query });
+  }
+
+  updateCustomApi(integrationId: number | string, body: BodyOf<"updateCustomApiIntegration">) {
+    return this.http.request<ResultOf<"updateCustomApiIntegration">>("PATCH", `/integrations/custom-api/${integrationId}`, { body });
   }
 }

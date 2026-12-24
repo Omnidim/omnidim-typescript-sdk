@@ -1,4 +1,5 @@
 import type { HttpClient } from "../http.js";
+import type { QueryOf, ResultOf } from "../types.js";
 
 /**
  * Types here are declared locally rather than pulled from
@@ -106,5 +107,33 @@ export class Account {
    */
   balance() {
     return this.http.request<AccountBalance>("GET", "/account/balance");
+  }
+
+  getPlanAndAddons(query?: QueryOf<"getPlanAndAddons">) {
+    return this.http.request<ResultOf<"getPlanAndAddons">>("GET", "/account/plan", { query });
+  }
+
+  getBalanceHistory(query?: QueryOf<"getBalanceHistory">) {
+    return this.http.request<ResultOf<"getBalanceHistory">>("GET", "/account/balance/history", { query });
+  }
+
+  listPayments(query?: QueryOf<"listPayments">) {
+    return this.http.request<ResultOf<"listPayments">>("GET", "/account/payments", { query });
+  }
+
+  getReferrals() {
+    return this.http.request<ResultOf<"getReferrals">>("GET", "/referrals");
+  }
+
+  listSupportCases(query?: QueryOf<"listSupportCases">) {
+    return this.http.request<ResultOf<"listSupportCases">>("GET", "/support/cases", { query });
+  }
+
+  getSupportCase(caseNumber: string) {
+    return this.http.request<ResultOf<"getSupportCase">>("GET", `/support/cases/${encodeURIComponent(caseNumber)}`);
+  }
+
+  getPublicPricing() {
+    return this.http.request<ResultOf<"getPublicPricing">>("GET", "/pricing");
   }
 }
