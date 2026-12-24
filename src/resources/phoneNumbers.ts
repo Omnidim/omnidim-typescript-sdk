@@ -1,6 +1,8 @@
 import type { HttpClient } from "../http.js";
 import type { BodyOf, QueryOf, ResultOf } from "../types.js";
 
+const SLOWEST_IMPORT_MS = 90_000;
+
 export class PhoneNumbers {
   constructor(private readonly http: HttpClient) {}
 
@@ -56,5 +58,13 @@ export class PhoneNumbers {
   /** Switch auto-renew on or off for a purchased number. */
   setAutoRenew(body: BodyOf<"setPhoneNumberAutoRenew">) {
     return this.http.request<ResultOf<"setPhoneNumberAutoRenew">>("POST", "/phone_number/auto_renew", { body });
+  }
+
+  importNumber(body: BodyOf<"importPhoneNumber">) {
+    return this.http.request<ResultOf<"importPhoneNumber">>("POST", "/phone_number/import", { body, defaultTimeout: SLOWEST_IMPORT_MS });
+  }
+
+  listReleased(query?: QueryOf<"listReleasedPhoneNumbers">) {
+    return this.http.request<ResultOf<"listReleasedPhoneNumbers">>("GET", "/phone_number/released", { query });
   }
 }

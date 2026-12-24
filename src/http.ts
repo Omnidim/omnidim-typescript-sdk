@@ -40,6 +40,7 @@ export interface RequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  defaultTimeout?: number;
 }
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -63,7 +64,7 @@ export class HttpClient {
   readonly baseURL: string;
   private readonly apiKey: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly timeout: number;
+  private readonly timeout: number | undefined;
   private readonly defaultHeaders: Record<string, string>;
 
   constructor(options: ClientOptions) {
@@ -87,7 +88,7 @@ export class HttpClient {
     while (baseEnd > 0 && rawBase[baseEnd - 1] === "/") baseEnd--;
     this.baseURL = rawBase.slice(0, baseEnd);
     this.fetchImpl = fetchImpl;
-    this.timeout = options.timeout ?? 60_000;
+    this.timeout = options.timeout;
     this.defaultHeaders = options.defaultHeaders ?? {};
   }
 
@@ -119,7 +120,8 @@ export class HttpClient {
       if (options.signal.aborted) controller.abort();
       else options.signal.addEventListener("abort", onAbort, { once: true });
     }
-    const timer = setTimeout(() => controller.abort(), this.timeout);
+    const timeout = this.timeout ?? options.defaultTimeout ?? 60_000;
+    const timer = setTimeout(() => controller.abort(), timeout);
 
     let response: Response;
     try {
@@ -134,7 +136,7 @@ export class HttpClient {
       throw new OmniDimensionError(
         0,
         aborted
-          ? `Request to ${method} ${path} timed out after ${this.timeout}ms`
+          ? `Request to ${method} ${path} timed out after ${timeout}ms`
           : `Network error on ${method} ${path}: ${(err as Error).message}`,
       );
     } finally {

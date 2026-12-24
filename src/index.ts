@@ -11,6 +11,8 @@ import { Voices } from "./resources/voices.js";
 import { Workflows } from "./resources/workflows.js";
 import { Integrations } from "./resources/integrations.js";
 import { WhatsApp } from "./resources/whatsapp.js";
+import { Chat } from "./resources/chat.js";
+import { CallerMemory } from "./resources/callerMemory.js";
 
 export { OmniDimensionError } from "./errors.js";
 export type { ClientOptions } from "./http.js";
@@ -56,6 +58,8 @@ export class OmniDimension {
   readonly integrations: Integrations;
   readonly workflows: Workflows;
   readonly whatsapp: WhatsApp;
+  readonly chat: Chat;
+  readonly callerMemory: CallerMemory;
 
   constructor(options: ClientOptions) {
     const http = new HttpClient(options);
@@ -71,6 +75,8 @@ export class OmniDimension {
     this.integrations = new Integrations(http);
     this.workflows = new Workflows(http);
     this.whatsapp = new WhatsApp(http);
+    this.chat = new Chat(http);
+    this.callerMemory = new CallerMemory(http);
   }
 }
 

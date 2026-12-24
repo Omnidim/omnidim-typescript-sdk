@@ -93,4 +93,12 @@ export class Workflows {
       { query },
     );
   }
+
+  listExecutions(workflowId: number | string, query?: QueryOf<"listWorkflowExecutions">) {
+    return this.http.request<ResultOf<"listWorkflowExecutions">>("GET", `/workflows/${workflowId}/executions`, { query });
+  }
+
+  cancelExecutions(workflowId: number | string, body: BodyOf<"cancelWorkflowExecutions">) {
+    return this.http.request<ResultOf<"cancelWorkflowExecutions">>("POST", `/workflows/${workflowId}/executions/cancel`, { body });
+  }
 }

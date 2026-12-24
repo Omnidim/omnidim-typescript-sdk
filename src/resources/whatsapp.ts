@@ -199,4 +199,40 @@ export class WhatsApp {
   cancelCampaign(campaignId: Id) {
     return this.http.request<ResultOf<"cancelWhatsappCampaign">>("POST", `/whatsapp/campaigns/${campaignId}/cancel`);
   }
+
+  createTemplate(numberId: Id, body: BodyOf<"createWhatsappTemplate">) {
+    return this.http.request<ResultOf<"createWhatsappTemplate">>("POST", `/whatsapp/numbers/${numberId}/templates`, { body });
+  }
+
+  deleteTemplate(numberId: Id, templateId: Id) {
+    return this.http.request<ResultOf<"deleteWhatsappTemplate">>("DELETE", `/whatsapp/numbers/${numberId}/templates/${templateId}`);
+  }
+
+  getNumberSettings(numberId: Id) {
+    return this.http.request<ResultOf<"getWhatsappNumberSettings">>("GET", `/whatsapp/numbers/${numberId}/settings`);
+  }
+
+  updateNumberSettings(numberId: Id, body: BodyOf<"updateWhatsappNumberSettings">) {
+    return this.http.request<ResultOf<"updateWhatsappNumberSettings">>("PATCH", `/whatsapp/numbers/${numberId}/settings`, { body });
+  }
+
+  registerNumber(numberId: Id, body: BodyOf<"registerWhatsappNumber">) {
+    return this.http.request<ResultOf<"registerWhatsappNumber">>("POST", `/whatsapp/numbers/${numberId}/register`, { body });
+  }
+
+  listBlockedContacts(numberId: Id) {
+    return this.http.request<ResultOf<"listWhatsappBlockedContacts">>("GET", `/whatsapp/numbers/${numberId}/blocked`);
+  }
+
+  blockContacts(numberId: Id, body: BodyOf<"blockWhatsappContacts">) {
+    return this.http.request<ResultOf<"blockWhatsappContacts">>("POST", `/whatsapp/numbers/${numberId}/blocked`, { body });
+  }
+
+  unblockContacts(numberId: Id, body: BodyOf<"unblockWhatsappContacts">) {
+    return this.http.request<ResultOf<"unblockWhatsappContacts">>("POST", `/whatsapp/numbers/${numberId}/blocked/remove`, { body });
+  }
+
+  getNumberInsights(numberId: Id, query?: QueryOf<"getWhatsappNumberInsights">) {
+    return this.http.request<ResultOf<"getWhatsappNumberInsights">>("GET", `/whatsapp/numbers/${numberId}/insights`, { query });
+  }
 }

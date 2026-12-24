@@ -43,17 +43,19 @@ The client exposes one accessor per API area:
 
 | Accessor | Covers |
 |---|---|
-| `client.account` | Wallet balance, minutes remaining, plan, concurrency headroom, auto-recharge |
+| `client.account` | Wallet balance, minutes remaining, plan and add-ons, balance history, payments, referrals, support cases, public prices |
 | `client.agents` | List, create, get, update, delete agents; save, list, diff, restore, rename, and delete version history |
 | `client.calls` | Dispatch outbound calls, list and read call logs |
 | `client.bulkCalls` | Create and manage bulk-call campaigns, live status |
 | `client.knowledgeBase` | Upload, list, attach, detach, delete knowledge files |
-| `client.phoneNumbers` | List numbers, attach, detach, import from Twilio/Exotel/SIP |
-| `client.providers` | List LLM, voice, STT, TTS providers; voice details |
+| `client.phoneNumbers` | List numbers, attach, detach, import from any provider, list released numbers |
+| `client.providers` | List LLM, voice, STT, TTS providers; voice details; providers you can import a number from |
 | `client.integrations` | List, create (custom API, Cal.com), attach to and detach from agents |
 | `client.voices` | Create, list, update, and delete cloned voices; read and regenerate voice samples |
 | `client.workflows` | List, create, edit, validate, publish, activate, test workflows; read executions |
 | `client.whatsapp` | WhatsApp numbers, templates, conversations, messages, and calling |
+| `client.chat` | Text chat sessions with an agent |
+| `client.callerMemory` | What agents remember about each caller |
 | `client.reseller` | Partner operations (requires partner-level credentials) |
 
 Every method returns a promise that resolves to the parsed JSON response, typed from the spec.
@@ -99,7 +101,7 @@ try {
 new OmniDimension({
   apiKey: "...",
   baseURL: "https://backend.omnidim.io/api/v1", // override the API host
-  timeout: 60000,                                // per-request timeout in ms
+  timeout: 60000,                                // per-request timeout in ms, 90000 for importNumber
   fetch: customFetch,                            // custom fetch implementation
   defaultHeaders: { "X-My-Header": "value" },    // headers on every request
 });

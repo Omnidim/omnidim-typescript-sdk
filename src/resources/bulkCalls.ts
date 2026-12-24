@@ -140,4 +140,16 @@ export class BulkCalls {
       { body },
     );
   }
+
+  cancelRetries(bulkCallId: number | string, body?: BodyOf<"cancelBulkCallRetries">) {
+    return this.http.request<ResultOf<"cancelBulkCallRetries">>("POST", `/calls/bulk_call/${bulkCallId}/cancel_retries`, { body });
+  }
+
+  updateAutoRetry(bulkCallId: number | string, body: BodyOf<"updateBulkCallAutoRetry">) {
+    return this.http.request<ResultOf<"updateBulkCallAutoRetry">>("PUT", `/calls/bulk_call/${bulkCallId}/auto_retry`, { body });
+  }
+
+  updateReportVariables(bulkCallId: number | string, body: BodyOf<"updateBulkCallReportVariables">) {
+    return this.http.request<ResultOf<"updateBulkCallReportVariables">>("PUT", `/calls/bulk_call/${bulkCallId}/report_variables`, { body });
+  }
 }
