@@ -4,6 +4,13 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0](https://github.com/Omnidim/omnidim-typescript-sdk/compare/v0.9.1...v0.10.0) (2026-12-24)
+
+
+### Added
+
+* import a number from any provider and cover the whole API ([#105](https://github.com/Omnidim/omnidim-typescript-sdk/issues/105)) ([e771c43](https://github.com/Omnidim/omnidim-typescript-sdk/commit/e771c43c82fa0ba7212f5bc3890a6ac75ac647d3))
+
 ## [0.9.1](https://github.com/Omnidim/omnidim-typescript-sdk/compare/v0.9.0...v0.9.1) (2026-12-11)
 
 
