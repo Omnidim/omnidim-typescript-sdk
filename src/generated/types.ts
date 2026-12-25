@@ -446,6 +446,9 @@ export interface paths {
          *     endpoint during a call when the conversation needs it, then uses the
          *     response in its reply. The agent fills parameters marked `isLLMGenerated`
          *     from the conversation.
+         *
+         *     To look up callers before the agent speaks, do not attach it. Send its id as
+         *     `pre_call.integration_id` when you create or update the agent.
          */
         post: operations["createCustomApiIntegration"];
         delete?: never;
@@ -4870,6 +4873,17 @@ export interface components {
             organization_id?: number;
             /** @description `false` when not set. */
             welcome_message?: string | boolean;
+            /** @description The Pre-call API, in the shape Update agent takes. `null` when off. */
+            pre_call?: {
+                integration_id?: number;
+                inputs?: {
+                    [key: string]: Record<string, never>;
+                };
+                variables?: {
+                    [key: string]: string;
+                };
+                unknown_caller_welcome?: string | null;
+            } | null;
             is_welcome_message_dynamic?: boolean;
             is_welcome_message_interruption?: boolean;
             is_interruption_allowed?: boolean;
@@ -5176,6 +5190,22 @@ export interface components {
             custom_variables?: {
                 [key: string]: unknown;
             };
+            /** @description What the agent's Pre-call API returned for this call. `false` when no lookup ran. Left out when the list uses `include_details=false`. */
+            pre_call_result?: {
+                /** @description Your API answered with a usable reply. */
+                ok?: boolean;
+                /** @description Why there was no usable reply, such as `caller_not_found`, `timeout` or `http_status`. Null when `ok` is true. */
+                reason?: string | null;
+                http_status?: number | null;
+                /** @description How long the lookup took, in milliseconds. */
+                ms?: number;
+                /** @description The variables the agent was given. */
+                variables?: {
+                    [key: string]: unknown;
+                };
+                /** @description Reply fields the agent does not use. */
+                unused?: string[];
+            } | boolean;
             /** @description Metadata sent with the call request, such as a bulk-call contact's `metadata`. Not shown to the agent. Left out when the list uses `include_details=false`. */
             metadata?: {
                 [key: string]: unknown;
@@ -6739,6 +6769,21 @@ export interface components {
             screening_detection_enabled?: boolean;
             /** @description Caller-memory pool id; `null` turns memory off. */
             memory_pool_id?: number | null;
+            /** @description Looks up an incoming caller in your API before the agent speaks, to fill `{{variables}}` in its welcome and instructions. An update keeps keys you leave out; `null` removes it all. Turned on per account. */
+            pre_call?: {
+                /** @description A Custom API that finds a customer by phone number. Required to turn it on. Runs on every incoming call, so it must only read data. */
+                integration_id?: number;
+                /** @description What each API input gets: `{"from": "caller"}` (their number), `{"from": "called"}` or `{"value": "text"}`. Inputs named like a phone number get the caller's number anyway. */
+                inputs?: {
+                    [key: string]: Record<string, never>;
+                };
+                /** @description Variable to reply path: `{"name": "customer.name"}` fills `{{name}}`. Skip it when the names match. */
+                variables?: {
+                    [key: string]: string;
+                };
+                /** @description Said instead of `welcome_message` when one of its variables has no value. Use no variables here. */
+                unknown_caller_welcome?: string | null;
+            } | null;
         };
         /**
          * @description Your organization's wallet: what is left, what it buys, and the
@@ -7969,6 +8014,21 @@ export interface components {
                 "application/json": components["schemas"]["SessionError"];
             };
         };
+        /** @description The API key's user can view Voice AI Assistants but not change them, or `user_id` names a client this key may not act for. */
+        SessionWriteForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": "forbidden",
+                 *       "error_description": "You do not have permission to make changes to Voice AI Assistants."
+                 *     }
+                 */
+                "application/json": components["schemas"]["SessionError"];
+            };
+        };
         /** @description The API key's user can't change bulk calls, or `user_id` names a client this key may not act for. */
         BulkCallForbidden: {
             headers: {
@@ -8539,12 +8599,13 @@ export interface operations {
                     /**
                      * @example {
                      *       "error": "insufficient_balance",
-                     *       "error_description": "Balance is low. Please Choose Appropriate plan."
+                     *       "error_description": "Your balance is too low. Top up or choose a plan at https://omnidim.io/billing."
                      *     }
                      */
                     "application/json": components["schemas"]["SessionError"];
                 };
             };
+            403: components["responses"]["SessionWriteForbidden"];
             /** @description Agent not found in your organization. */
             404: {
                 headers: {
@@ -8667,6 +8728,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionError"];
                 };
             };
+            403: components["responses"]["SessionWriteForbidden"];
             /** @description Agent not found in your organization. */
             404: {
                 headers: {
@@ -8768,6 +8830,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionError"];
                 };
             };
+            403: components["responses"]["SessionWriteForbidden"];
             /** @description Session not found in your organization. */
             404: {
                 headers: {
@@ -8853,6 +8916,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: components["responses"]["SessionWriteForbidden"];
             /** @description Session not found in your organization. */
             404: {
                 headers: {
@@ -11503,6 +11567,23 @@ export interface operations {
                 };
             };
             401: components["responses"]["ApiUnauthorized"];
+            /** @description The balance is too low to place the call. Top up, then send it again. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "payment_required",
+                     *       "error_description": "Error: Your balance is too low. Top up or choose a plan at https://omnidim.io/billing.",
+                     *       "code": "insufficient_balance"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SessionError"];
+                };
+            };
+            403: components["responses"]["SessionWriteForbidden"];
             /** @description `not_found`: no such agent, or it is not yours. `number_not_found`: `from_number_id` is not one of your numbers. */
             404: {
                 headers: {
@@ -11513,6 +11594,30 @@ export interface operations {
                      * @example {
                      *       "error": "number_not_found",
                      *       "error_description": "From Number With id 2041 not found or access denied"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SessionError"];
+                };
+            };
+            /**
+             * @description Every line your plan allows is busy, or another call is being placed at
+             *     the same moment. Wait the number of seconds in the
+             *     `Retry-After` header, then send the request again.
+             */
+            429: {
+                headers: {
+                    /**
+                     * @description Seconds to wait before the next try.
+                     * @example 5
+                     */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "concurrency_limit_exceeded",
+                     *       "code": "concurrency_limit_exceeded"
                      *     }
                      */
                     "application/json": components["schemas"]["SessionError"];
@@ -12183,7 +12288,17 @@ export interface operations {
     createBulkCall: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Your own unique key for this campaign, for example a fresh UUID.
+                 *     Send the same key when you retry. If the first request already
+                 *     created the campaign, you get that campaign back instead of a second
+                 *     one, so nobody is called twice. The same key with a different request
+                 *     body is refused. Keys are kept for 24 hours.
+                 * @example 9f2c1d40-7a53-4b8e-9b7a-1c2d3e4f5a6b
+                 */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -17251,7 +17366,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "error": "forbidden",
-                     *       "error_description": "This user owns the client organization. Block the organization instead."
+                     *       "error_description": "This user owns the client account. Block the client instead."
                      *     }
                      */
                     "application/json": components["schemas"]["SessionError"];
@@ -17281,7 +17396,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "error": "conflict",
-                     *       "error_description": "This user was not blocked by you. Their organization admin can restore them."
+                     *       "error_description": "This user was not blocked by you. Their account admin can restore them."
                      *     }
                      */
                     "application/json": components["schemas"]["SessionError"];
@@ -17638,7 +17753,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "error": "not_found",
-                     *       "error_description": "Client organization not found.",
+                     *       "error_description": "Client not found.",
                      *       "code": "client_not_found",
                      *       "request_id": "req_5d9a1f3e8b02"
                      *     }
