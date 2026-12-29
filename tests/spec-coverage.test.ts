@@ -64,7 +64,8 @@ describe("spec coverage", () => {
       return [
         ...(/^ {12}query\??: (?!never)/m.test(takes) && !/\bquery\b/.test(method) ? [`${id}: query`] : []),
         ...(/requestBody\??: (?!never)/.test(takes) && !/\bbody\b/.test(method) ? [`${id}: body`] : []),
-        ...(takes.includes('"Idempotency-Key"') && !method.includes("idempotencyKey") ? [`${id}: retry key`] : []),
+        ...(/^ {12}cookie\??: (?!never)/m.test(takes) ? [`${id}: cookie`] : []),
+        ...(/^ {12}header\??: \{[^}]*"Idempotency-Key"/m.test(takes) && !method.includes("idempotencyKey") ? [`${id}: retry key`] : []),
       ];
     });
     expect(cannotSend).toEqual([]);

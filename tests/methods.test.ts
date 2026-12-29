@@ -6,6 +6,8 @@ import { addMissingMethods, methodName } from "../scripts/methods.mjs";
 const RESOURCES = fileURLToPath(new URL("../src/resources/", import.meta.url));
 const CALLER_MEMORY = readFileSync(`${RESOURCES}callerMemory.ts`, "utf8");
 
+const json = { "application/json": {} };
+const noteId = { name: "note_id", in: "path", required: true, schema: { type: "integer" } };
 const listed = { operationId: "listMemoryCallers", tags: ["Caller memory"], summary: "List callers" };
 const fresh = {
   operationId: "updateMemoryNote",
@@ -50,6 +52,29 @@ describe("methods for new operations", () => {
 `);
   });
 
+  it("follows references and lets an operation replace a shared input", () => {
+    const spec = {
+      paths: {
+        "/caller_memory/callers": { get: listed },
+        "/caller_memory/notes/{note_id}": {
+          parameters: [noteId],
+          put: {
+            ...fresh,
+            parameters: [{ ...noteId, schema: { $ref: "#/components/schemas/NoteName" } }],
+            requestBody: { $ref: "#/components/requestBodies/Note" },
+          },
+        },
+      },
+      components: {
+        schemas: { NoteName: { type: "string" } },
+        requestBodies: { Note: { required: true, content: json } },
+      },
+    };
+    const { files } = addMissingMethods(spec, { "callerMemory.ts": CALLER_MEMORY }, []);
+    expect(files["callerMemory.ts"]).toContain('updateNote(noteId: string, body: BodyOf<"updateMemoryNote">) {');
+    expect(files["callerMemory.ts"]).toContain("${encodeURIComponent(noteId)}`, { body });");
+  });
+
   it("drops only the words the resource already says", () => {
     for (const [resource, id, name] of [
       ["reseller", "setResellerMarkup", "setMarkup"],
@@ -82,8 +107,15 @@ describe("methods for new operations", () => {
   it("asks for a hand-written method when the usual one would be wrong", () => {
     for (const [change, reason] of [
       [{ requestBody: { content: { "multipart/form-data": {} } } }, "multipart/form-data"],
-      [{ parameters: [{ name: "X-Mode", in: "header" }] }, "X-Mode"],
+      [{ parameters: [noteId, { name: "X-Mode", in: "header" }] }, "X-Mode"],
       [{ tags: ["Contacts"] }, "Contacts"],
+      [{ tags: undefined }, "section"],
+      [{ operationId: 'x">(), evil()' }, "plain name"],
+      [{ summary: "*/ evil() /*" }, "summary"],
+      [{ parameters: [] }, "path inputs differ"],
+      [{ parameters: [{ ...noteId, schema: { type: "object" } }] }, "note_id"],
+      [{ parameters: [noteId, { name: "mode", in: "cookie" }] }, "cookie"],
+      [{ parameters: [noteId, { name: "mode", in: "query", required: true }], requestBody: { content: json } }, "optional"],
     ] as const) {
       const { files, added, skipped } = add({ ...fresh, ...change });
       expect(files["callerMemory.ts"]).toBe(CALLER_MEMORY);

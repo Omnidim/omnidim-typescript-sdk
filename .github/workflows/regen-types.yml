@@ -14,6 +14,8 @@ on:
   schedule:
     - cron: "0 5 * * *"
 
+concurrency: regen-types
+
 jobs:
   regen:
     runs-on: ubuntu-latest
@@ -55,6 +57,13 @@ jobs:
           # missing variable fails as "appId option is required".
           app-id: "4881703"
           private-key: ${{ secrets.SPEC_BOT_PRIVATE_KEY }}
+      - name: Turn off an earlier auto-merge before adding methods
+        if: steps.change.outputs.methods == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          armed=$(gh pr list --head chore/regen-types --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest) | .number')
+          [ -z "$armed" ] || gh pr merge "$armed" --disable-auto
       - name: Open PR if the spec changed
         id: pr
         uses: peter-evans/create-pull-request@v8
@@ -93,10 +102,11 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           PR: ${{ steps.pr.outputs.pull-request-number }}
+          HEAD: ${{ steps.pr.outputs.pull-request-head-sha }}
         run: |
-          gh pr merge "$PR" --auto --squash --delete-branch && exit 0
+          gh pr merge "$PR" --auto --squash --delete-branch --match-head-commit "$HEAD" && exit 0
           echo "Could not arm auto-merge; the PR is likely already green. Merging it."
-          gh pr merge "$PR" --squash --delete-branch
+          gh pr merge "$PR" --squash --delete-branch --match-head-commit "$HEAD"
 
       # A regen that dies before opening a PR leaves nothing behind, and a red
       # scheduled run in a tab nobody has open is how the spec drifted in the

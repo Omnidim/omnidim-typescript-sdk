@@ -2,6 +2,18 @@ const RESULT = /ResultOf<"(\w+)">/g;
 const RETRY_KEY = "Idempotency-Key";
 const HTTP_VERBS = new Set(["get", "post", "put", "patch", "delete"]);
 
+const resolved = (spec, node) => {
+  while (node?.$ref) node = node.$ref.slice(2).split("/").reduce((at, key) => at[key], spec);
+  return node;
+};
+
+function parametersOf(spec, item, operation) {
+  const all = [...(item.parameters ?? []), ...(operation.parameters ?? [])]
+    .map((parameter) => resolved(spec, parameter))
+    .map((parameter) => ({ ...parameter, schema: resolved(spec, parameter.schema) }));
+  return [...new Map(all.map((parameter) => [`${parameter.in} ${parameter.name}`, parameter])).values()];
+}
+
 export function operationsIn(spec) {
   return Object.entries(spec.paths).flatMap(([path, item]) =>
     Object.entries(item)
@@ -10,13 +22,11 @@ export function operationsIn(spec) {
         id: operation.operationId,
         verb: verb.toUpperCase(),
         path,
-        tag: operation.tags[0],
+        tag: operation.tags?.[0] ?? "",
         summary: operation.summary,
-        body: operation.requestBody && Object.keys(operation.requestBody.content),
-        bodyRequired: operation.requestBody?.required === true,
-        parameters: [...(item.parameters ?? []), ...(operation.parameters ?? [])].map((parameter) =>
-          parameter.$ref ? spec.components.parameters[parameter.$ref.split("/").pop()] : parameter,
-        ),
+        body: operation.requestBody && Object.keys(resolved(spec, operation.requestBody).content),
+        bodyRequired: resolved(spec, operation.requestBody)?.required === true,
+        parameters: parametersOf(spec, item, operation),
       })),
   );
 }
@@ -34,7 +44,30 @@ export function methodName({ id, resource }) {
   return camel(rest.length ? rest : words);
 }
 
-function byHand({ body, parameters }) {
+function isArgument(name) {
+  if (!/^[a-z]\w*$/i.test(name) || ["body", "query", "idempotencyKey"].includes(name)) return false;
+  try {
+    return Boolean(new Function(name, '"use strict"'));
+  } catch {
+    return false;
+  }
+}
+
+function byHand({ id, path, summary, body, bodyRequired, parameters }) {
+  const named = (place) => parameters.filter((parameter) => parameter.in === place);
+  const inUrl = [...path.matchAll(/\{([^}]*)\}/g)].map(([, name]) => name);
+  if (!/^[a-z][A-Za-z0-9]*$/.test(id)) return "its id is not a plain name";
+  if (!/^[\w/{}.-]+$/.test(path)) return "its path has unusual characters";
+  if (!summary || /\*\/|\n/.test(summary)) return "it needs a one-line summary";
+  if (`${inUrl.sort()}` !== `${named("path").map(({ name }) => name).sort()}`) return "its path and its path inputs differ";
+  const odd = named("path").find(
+    ({ name, schema }) => !isArgument(camel(name.split("_"))) || !["string", "integer"].includes(schema?.type),
+  );
+  if (odd) return `${odd.name} cannot be a plain argument`;
+  if (named("cookie").length) return "it reads a cookie";
+  if (body && !bodyRequired && named("query").some(({ required }) => required)) {
+    return "its body is optional but a query input is required";
+  }
   if (body && !body.includes("application/json")) return `it sends ${body.join(", ")}`;
   const header = parameters.find((parameter) => parameter.in === "header" && parameter.name !== RETRY_KEY);
   return header && `it reads the ${header.name} header`;
