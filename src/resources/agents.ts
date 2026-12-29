@@ -13,7 +13,7 @@ export class Agents {
   create(body: BodyOf<"createAgent">, idempotencyKey?: string) {
     return this.http.request<ResultOf<"createAgent">>("POST", "/agents/create", {
       body,
-      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+      headers: typeof idempotencyKey === "string" ? { "Idempotency-Key": idempotencyKey } : undefined,
     });
   }
 

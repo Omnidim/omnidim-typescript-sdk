@@ -13,7 +13,7 @@ export class BulkCalls {
   create(body: BodyOf<"createBulkCall">, idempotencyKey?: string) {
     return this.http.request<ResultOf<"createBulkCall">>("POST", "/calls/bulk_call/create", {
       body,
-      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+      headers: typeof idempotencyKey === "string" ? { "Idempotency-Key": idempotencyKey } : undefined,
     });
   }
 
@@ -55,7 +55,7 @@ export class BulkCalls {
     return this.http.request<ResultOf<"startBulkCall">>(
       "POST",
       `/calls/bulk_call/${bulkCallId}/start`,
-      { body },
+      { body: typeof body === "object" ? body : undefined },
     );
   }
 

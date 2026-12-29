@@ -36,6 +36,17 @@ describe("methods for new operations", () => {
     expect(files["callerMemory.ts"]).toContain('import type { BodyOf, QueryOf, ResultOf } from "../types.js";');
   });
 
+  it("writes inside the class when the file ends with something else", () => {
+    const { files } = addMissingMethods(
+      specWith(fresh),
+      { "callerMemory.ts": `${CALLER_MEMORY}\nexport interface Extra {\n  id: number;\n}\n` },
+      [],
+    );
+    const [inClass, after] = files["callerMemory.ts"].split("export interface Extra");
+    expect(inClass).toContain("updateNote(noteId");
+    expect(after).toBe(" {\n  id: number;\n}\n");
+  });
+
   it("escapes a text id, keeps an optional body optional and takes a safe-retry key", () => {
     const { files } = add({
       ...fresh,

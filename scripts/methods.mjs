@@ -123,6 +123,9 @@ function withTypeImports(source) {
   });
 }
 
+const addToClass = (source, method) =>
+  source.replace(/^export class [\s\S]*?(?=\n\}$)/m, (classSoFar) => `${classSoFar}\n\n${method}`);
+
 export function addMissingMethods(spec, files, leftOut) {
   const operations = operationsIn(spec);
   const tagOf = new Map(operations.map(({ id, tag }) => [id, tag]));
@@ -151,7 +154,7 @@ export function addMissingMethods(spec, files, leftOut) {
       skipped.push(`${id}: write it by hand, ${reason}`);
       continue;
     }
-    updated[file] = withTypeImports(updated[file].replace(/\n\}\n*$/, `\n\n${methodSource(name, operation)}\n}\n`));
+    updated[file] = withTypeImports(addToClass(updated[file], methodSource(name, operation)));
     added.push(`${resource}.${name}`);
   }
   return { files: updated, added, skipped };
