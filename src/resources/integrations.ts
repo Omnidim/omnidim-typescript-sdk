@@ -78,8 +78,8 @@ export class Integrations {
   }
 
   /** List the integrations attached to an agent. */
-  listForAgent(agentId: number | string) {
-    return this.http.request<ResultOf<"listAgentIntegrations">>("GET", `/agents/${agentId}/integrations`);
+  listForAgent(agentId: number | string, query?: QueryOf<"listAgentIntegrations">) {
+    return this.http.request<ResultOf<"listAgentIntegrations">>("GET", `/agents/${agentId}/integrations`, { query });
   }
 
   /** Create a custom REST API integration. */
@@ -97,17 +97,22 @@ export class Integrations {
   }
 
   /** Attach an existing integration to an agent. */
-  addToAgent(agentId: number | string, integrationId: number) {
+  addToAgent(
+    agentId: number | string,
+    integrationId: number,
+    more?: Omit<BodyOf<"attachAgentIntegration">, "integration_id">,
+  ) {
     return this.http.request<ResultOf<"attachAgentIntegration">>("POST", `/agents/${agentId}/integrations`, {
-      body: { integration_id: integrationId },
+      body: { ...more, integration_id: integrationId },
     });
   }
 
   /** Remove an integration from an agent. */
-  removeFromAgent(agentId: number | string, integrationId: number) {
+  removeFromAgent(agentId: number | string, integrationId: number, query?: QueryOf<"detachAgentIntegration">) {
     return this.http.request<ResultOf<"detachAgentIntegration">>(
       "DELETE",
       `/agents/${agentId}/integrations/${integrationId}`,
+      { query },
     );
   }
 

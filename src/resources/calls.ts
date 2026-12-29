@@ -15,8 +15,8 @@ export class Calls {
   }
 
   /** Retrieve a single call log, including the transcript. */
-  getLog(callLogId: number | string) {
-    return this.http.request<ResultOf<"getCallLog">>("GET", `/calls/logs/${callLogId}`);
+  getLog(callLogId: number | string, query?: QueryOf<"getCallLog">) {
+    return this.http.request<ResultOf<"getCallLog">>("GET", `/calls/logs/${callLogId}`, { query });
   }
 
   getEvents(callLogId: number | string, query?: QueryOf<"getCallEvents">) {

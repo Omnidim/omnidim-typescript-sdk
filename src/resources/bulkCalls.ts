@@ -10,13 +10,16 @@ export class BulkCalls {
   }
 
   /** Create a bulk-call campaign. */
-  create(body: BodyOf<"createBulkCall">) {
-    return this.http.request<ResultOf<"createBulkCall">>("POST", "/calls/bulk_call/create", { body });
+  create(body: BodyOf<"createBulkCall">, idempotencyKey?: string) {
+    return this.http.request<ResultOf<"createBulkCall">>("POST", "/calls/bulk_call/create", {
+      body,
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+    });
   }
 
   /** Retrieve a single bulk-call campaign. */
-  get(bulkCallId: number | string) {
-    return this.http.request<ResultOf<"getBulkCall">>("GET", `/calls/bulk_call/${bulkCallId}`);
+  get(bulkCallId: number | string, query?: QueryOf<"getBulkCall">) {
+    return this.http.request<ResultOf<"getBulkCall">>("GET", `/calls/bulk_call/${bulkCallId}`, { query });
   }
 
   /** Apply an action (pause, resume, reschedule) to a campaign. */
@@ -25,15 +28,16 @@ export class BulkCalls {
   }
 
   /** Cancel a bulk-call campaign. */
-  cancel(bulkCallId: number | string) {
-    return this.http.request<ResultOf<"cancelBulkCall">>("DELETE", `/calls/bulk_call/${bulkCallId}`);
+  cancel(bulkCallId: number | string, query?: QueryOf<"cancelBulkCall">) {
+    return this.http.request<ResultOf<"cancelBulkCall">>("DELETE", `/calls/bulk_call/${bulkCallId}`, { query });
   }
 
   /** Live status of a running bulk-call campaign. */
-  liveStatus(bulkCallId: number | string) {
+  liveStatus(bulkCallId: number | string, query?: QueryOf<"getBulkCallLiveStatus">) {
     return this.http.request<ResultOf<"getBulkCallLiveStatus">>(
       "GET",
       `/bulk-call/${bulkCallId}/live-status`,
+      { query },
     );
   }
 
@@ -47,10 +51,11 @@ export class BulkCalls {
   }
 
   /** Start a campaign that was created as a draft. */
-  start(bulkCallId: number | string) {
+  start(bulkCallId: number | string, body?: BodyOf<"startBulkCall">) {
     return this.http.request<ResultOf<"startBulkCall">>(
       "POST",
       `/calls/bulk_call/${bulkCallId}/start`,
+      { body },
     );
   }
 
@@ -103,10 +108,11 @@ export class BulkCalls {
   }
 
   /** The numbers this campaign rotates through when placing calls. */
-  listNumbers(bulkCallId: number | string) {
+  listNumbers(bulkCallId: number | string, query?: QueryOf<"listBulkCallNumbers">) {
     return this.http.request<ResultOf<"listBulkCallNumbers">>(
       "GET",
       `/calls/bulk_call/${bulkCallId}/numbers`,
+      { query },
     );
   }
 

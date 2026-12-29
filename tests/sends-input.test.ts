@@ -8,6 +8,14 @@ type Method = (...input: unknown[]) => Promise<unknown>;
 type Client = Record<string, Record<string, Method>>;
 
 const cases: [string, (c: Client) => Promise<unknown>, typeof BODY | undefined, typeof QUERY | undefined][] = [
+  ["agents.get", (c) => c.agents.get(7, QUERY), undefined, QUERY],
+  ["agents.delete", (c) => c.agents.delete(7, QUERY), undefined, QUERY],
+  ["agents.restoreVersion", (c) => c.agents.restoreVersion(7, 7, BODY), BODY, undefined],
+  ["bulkCalls.get", (c) => c.bulkCalls.get(7, QUERY), undefined, QUERY],
+  ["bulkCalls.start", (c) => c.bulkCalls.start(7, BODY), BODY, undefined],
+  ["calls.getLog", (c) => c.calls.getLog(7, QUERY), undefined, QUERY],
+  ["knowledgeBase.list", (c) => c.knowledgeBase.list(QUERY), undefined, QUERY],
+  ["integrations.removeFromAgent", (c) => c.integrations.removeFromAgent(7, 7, QUERY), undefined, QUERY],
   ["agents.publish", (c) => c.agents.publish(7, BODY), BODY, undefined],
   ["agents.unpublish", (c) => c.agents.unpublish(7, BODY), BODY, undefined],
   ["agents.publishVersion", (c) => c.agents.publishVersion(7, 7, BODY), BODY, undefined],

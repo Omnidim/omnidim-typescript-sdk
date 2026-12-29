@@ -1,0 +1,117 @@
+const RESULT = /ResultOf<"(\w+)">/g;
+const RETRY_KEY = "Idempotency-Key";
+const HTTP_VERBS = new Set(["get", "post", "put", "patch", "delete"]);
+
+export function operationsIn(spec) {
+  return Object.entries(spec.paths).flatMap(([path, item]) =>
+    Object.entries(item)
+      .filter(([verb, operation]) => HTTP_VERBS.has(verb) && operation.operationId)
+      .map(([verb, operation]) => ({
+        id: operation.operationId,
+        verb: verb.toUpperCase(),
+        path,
+        tag: operation.tags[0],
+        summary: operation.summary,
+        body: operation.requestBody && Object.keys(operation.requestBody.content),
+        bodyRequired: operation.requestBody?.required === true,
+        parameters: [...(item.parameters ?? []), ...(operation.parameters ?? [])].map((parameter) =>
+          parameter.$ref ? spec.components.parameters[parameter.$ref.split("/").pop()] : parameter,
+        ),
+      })),
+  );
+}
+
+const singular = (word) => word.replace(/s$/, "");
+const camel = (words) =>
+  words.map((word, i) => (i ? word[0].toUpperCase() + word.slice(1) : word)).join("");
+
+const wordsOf = (name) => name.split(/(?<=[a-z0-9])(?=[A-Z])/).map((word) => word.toLowerCase());
+
+export function methodName({ id, resource }) {
+  const group = new Set(wordsOf(resource).map(singular));
+  const words = wordsOf(id);
+  const rest = words.filter((word) => !group.has(singular(word)));
+  return camel(rest.length ? rest : words);
+}
+
+function byHand({ body, parameters }) {
+  if (body && !body.includes("application/json")) return `it sends ${body.join(", ")}`;
+  const header = parameters.find((parameter) => parameter.in === "header" && parameter.name !== RETRY_KEY);
+  return header && `it reads the ${header.name} header`;
+}
+
+export function methodSource(name, operation) {
+  const { id, verb, path, body, bodyRequired, parameters, summary } = operation;
+  const named = (place) => parameters.filter((parameter) => parameter.in === place);
+  const inPath = named("path").map(({ name, schema }) => ({
+    name,
+    argument: camel(name.split("_")),
+    isText: schema.type === "string",
+  }));
+  const url = inPath.reduce((at, { name, argument, isText }) =>
+    at.replace(`{${name}}`, `\${${isText ? `encodeURIComponent(${argument})` : argument}}`), path);
+  const query = named("query");
+  const retryKey = named("header").find(({ name }) => name === RETRY_KEY);
+  const headers = retryKey?.required
+    ? `headers: { "${RETRY_KEY}": idempotencyKey }`
+    : `headers: idempotencyKey ? { "${RETRY_KEY}": idempotencyKey } : undefined`;
+  const sent = [body && "body", query.length && "query", retryKey && headers].filter(Boolean);
+  const args = [
+    ...inPath.map(({ argument, isText }) => `${argument}: ${isText ? "string" : "number | string"}`),
+    ...(body ? [`body${bodyRequired ? "" : "?"}: BodyOf<"${id}">`] : []),
+    ...(query.length ? [`query${query.some(({ required }) => required) ? "" : "?"}: QueryOf<"${id}">`] : []),
+    ...(retryKey ? [`idempotencyKey${retryKey.required ? "" : "?"}: string`] : []),
+  ];
+  const quoted = inPath.length ? `\`${url}\`` : `"${url}"`;
+  return [
+    `  /** ${summary}. */`,
+    `  ${name}(${args.join(", ")}) {`,
+    `    return this.http.request<ResultOf<"${id}">>("${verb}", ${quoted}${sent.length ? `, { ${sent.join(", ")} }` : ""});`,
+    "  }",
+  ].join("\n");
+}
+
+function withTypeImports(source) {
+  const used = ["BodyOf", "QueryOf", "ResultOf"].filter((type) => source.includes(`${type}<`));
+  return source.replace(/import type \{[^}]*\} from "\.\.\/types\.js";/, (line) => {
+    const names = line.slice(line.indexOf("{") + 1, line.indexOf("}")).split(",").map((name) => name.trim());
+    const missing = used.filter((type) => !names.includes(type));
+    return missing.length
+      ? `import type { ${[...names, ...missing].filter(Boolean).sort().join(", ")} } from "../types.js";`
+      : line;
+  });
+}
+
+export function addMissingMethods(spec, files, leftOut) {
+  const operations = operationsIn(spec);
+  const tagOf = new Map(operations.map(({ id, tag }) => [id, tag]));
+  const fileOf = new Map();
+  const written = new Set();
+  for (const [file, source] of Object.entries(files)) {
+    for (const [, id] of source.matchAll(RESULT)) {
+      written.add(id);
+      fileOf.set(tagOf.get(id), file);
+    }
+  }
+  const updated = { ...files };
+  const added = [];
+  const skipped = [];
+  for (const operation of operations) {
+    const { id, tag } = operation;
+    if (written.has(id) || leftOut.includes(id)) continue;
+    const file = fileOf.get(tag);
+    const resource = file?.replace(/\.ts$/, "");
+    const name = file && methodName({ id, resource });
+    const reason = file
+      ? byHand(operation) ||
+        (new RegExp(`^  (async )?${name}\\(`, "m").test(updated[file]) && `${file} already has ${name}`)
+      : `no resource holds the "${tag}" section yet`;
+    if (reason) {
+      skipped.push(`${id}: write it by hand, ${reason}`);
+      continue;
+    }
+    updated[file] = withTypeImports(updated[file].replace(/\n\}\n*$/, `\n\n${methodSource(name, operation)}\n}\n`));
+    added.push(`${resource}.${name}`);
+  }
+  return { files: updated, added, skipped };
+}

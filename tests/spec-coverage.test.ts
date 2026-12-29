@@ -8,19 +8,9 @@ import { fileURLToPath } from "node:url";
 //
 // An absence that is on purpose goes in DELIBERATE with a reason. An absence
 // without one is the only thing that fails.
-const DELIBERATE: Record<string, string> = {
-  createSession: "browser-side; the @omnidim-ai/client web SDK owns the session flow",
-  listSimulations: "simulations are undocumented and unstable",
-  createSimulation: "simulations are undocumented and unstable",
-  getSimulation: "simulations are undocumented and unstable",
-  updateSimulation: "simulations are undocumented and unstable",
-  deleteSimulation: "simulations are undocumented and unstable",
-  startSimulation: "simulations are undocumented and unstable",
-  stopSimulation: "simulations are undocumented and unstable",
-  applyEnhancedPrompt: "simulations are undocumented and unstable",
-  generateAutoScenarios: "simulations are undocumented and unstable",
-  enhancePrompt: "authoring helper, not a runtime call",
-};
+const DELIBERATE: Record<string, string> = JSON.parse(
+  readFileSync(fileURLToPath(new URL("../scripts/left-out.json", import.meta.url)), "utf8"),
+);
 
 const dir = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -60,5 +50,23 @@ describe("spec coverage", () => {
   it("does not excuse an operation that is implemented", () => {
     const stale = Object.keys(DELIBERATE).filter((id) => implemented.has(id));
     expect(stale, `implemented but still listed as deliberate: ${stale.join(", ")}`).toEqual([]);
+  });
+
+  it("lets every method send what its operation takes", () => {
+    const types = readFileSync(dir("../src/generated/types.ts"), "utf8");
+    const operationTypes = types.slice(types.indexOf("export interface operations {"));
+    const blockOf = (id: string) => operationTypes.match(new RegExp(`^ {4}${id}: \\{$[\\s\\S]*?^ {4}\\};$`, "m"))![0];
+    const methods = readdirSync(dir("../src/resources/"))
+      .flatMap((file) => readFileSync(dir("../src/resources/") + file, "utf8").split(/\n {2}\}\n/));
+    const cannotSend = [...implemented].flatMap((id) => {
+      const method = methods.find((source) => source.includes(`ResultOf<"${id}">`))!;
+      const takes = blockOf(id).split("responses:")[0];
+      return [
+        ...(/^ {12}query\??: (?!never)/m.test(takes) && !/\bquery\b/.test(method) ? [`${id}: query`] : []),
+        ...(/requestBody\??: (?!never)/.test(takes) && !/\bbody\b/.test(method) ? [`${id}: body`] : []),
+        ...(takes.includes('"Idempotency-Key"') && !method.includes("idempotencyKey") ? [`${id}: retry key`] : []),
+      ];
+    });
+    expect(cannotSend).toEqual([]);
   });
 });

@@ -57,6 +57,7 @@
   "devDependencies": {
     "@types/node": "^26.4.1",
     "@vitest/coverage-v8": "^5.0.0",
+    "js-yaml": "^4.3.3",
     "openapi-typescript": "^7.4.0",
     "typescript": "^5.9.3",
     "vitest": "^5.0.0"

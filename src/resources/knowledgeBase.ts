@@ -1,12 +1,12 @@
 import type { HttpClient } from "../http.js";
-import type { BodyOf, ResultOf } from "../types.js";
+import type { BodyOf, QueryOf, ResultOf } from "../types.js";
 
 export class KnowledgeBase {
   constructor(private readonly http: HttpClient) {}
 
   /** List knowledge-base files. */
-  list() {
-    return this.http.request<ResultOf<"listKnowledgeBaseFiles">>("GET", "/knowledge_base/list");
+  list(query?: QueryOf<"listKnowledgeBaseFiles">) {
+    return this.http.request<ResultOf<"listKnowledgeBaseFiles">>("GET", "/knowledge_base/list", { query });
   }
 
   /** Check whether a file may be uploaded (size and type limits). */

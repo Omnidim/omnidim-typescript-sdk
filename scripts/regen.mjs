@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { load } from "js-yaml";
 import openapiTS, { astToString } from "openapi-typescript";
+import { addMissingMethods } from "./methods.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SPEC_META = join(ROOT, ".spec.yml");
 const OUT = join(ROOT, "src", "generated", "types.ts");
+const RESOURCES = join(ROOT, "src", "resources");
 
 // The only spec fetched over the network is the published doc. The value
 // in .spec.yml (or $SPEC) is compared against this constant and the
@@ -65,3 +68,14 @@ const meta = readFileSync(SPEC_META, "utf8").replace(
 writeFileSync(SPEC_META, meta);
 console.log(`wrote ${OUT}`);
 console.log(`spec hash: ${hash}`);
+
+const resources = Object.fromEntries(
+  readdirSync(RESOURCES).map((file) => [file, readFileSync(join(RESOURCES, file), "utf8")]),
+);
+const leftOut = Object.keys(JSON.parse(readFileSync(join(ROOT, "scripts", "left-out.json"), "utf8")));
+const { files, added, skipped } = addMissingMethods(load(bytes.toString("utf8")), resources, leftOut);
+for (const name of added) console.log(`added ${name}`);
+for (const line of skipped) console.log(line);
+for (const [file, text] of Object.entries(files)) {
+  if (text !== resources[file]) writeFileSync(join(RESOURCES, file), text);
+}

@@ -1,0 +1,13 @@
+{
+  "createSession": "browser-side; the @omnidim-ai/client web SDK owns the session flow",
+  "listSimulations": "simulations are undocumented and unstable",
+  "createSimulation": "simulations are undocumented and unstable",
+  "getSimulation": "simulations are undocumented and unstable",
+  "updateSimulation": "simulations are undocumented and unstable",
+  "deleteSimulation": "simulations are undocumented and unstable",
+  "startSimulation": "simulations are undocumented and unstable",
+  "stopSimulation": "simulations are undocumented and unstable",
+  "applyEnhancedPrompt": "simulations are undocumented and unstable",
+  "generateAutoScenarios": "simulations are undocumented and unstable",
+  "enhancePrompt": "authoring helper, not a runtime call"
+}
