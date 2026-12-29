@@ -33,7 +33,7 @@ export function operationsIn(spec) {
 
 const singular = (word) => word.replace(/s$/, "");
 const camel = (words) =>
-  words.map((word, i) => (i ? word[0].toUpperCase() + word.slice(1) : word)).join("");
+  words.filter(Boolean).map((word, i) => (i ? word[0].toUpperCase() + word.slice(1) : word)).join("");
 
 const wordsOf = (name) => name.split(/(?<=[a-z0-9])(?=[A-Z])/).map((word) => word.toLowerCase());
 
@@ -53,7 +53,15 @@ function isArgument(name) {
   }
 }
 
-function byHand({ id, path, summary, body, bodyRequired, parameters }) {
+function byHand(operation) {
+  try {
+    return unusual(operation);
+  } catch (error) {
+    return `it could not be read (${error.message})`;
+  }
+}
+
+function unusual({ id, path, summary, body, bodyRequired, parameters }) {
   const named = (place) => parameters.filter((parameter) => parameter.in === place);
   const inUrl = [...path.matchAll(/\{([^}]*)\}/g)].map(([, name]) => name);
   if (!/^[a-z][A-Za-z0-9]*$/.test(id)) return "its id is not a plain name";
@@ -64,7 +72,9 @@ function byHand({ id, path, summary, body, bodyRequired, parameters }) {
     ({ name, schema }) => !isArgument(camel(name.split("_"))) || !["string", "integer"].includes(schema?.type),
   );
   if (odd) return `${odd.name} cannot be a plain argument`;
+  if (new Set(inUrl.map((name) => camel(name.split("_")))).size < inUrl.length) return "two path inputs share a name";
   if (named("cookie").length) return "it reads a cookie";
+  if (named("header").some(({ required }) => required)) return "it requires a header";
   if (body && !bodyRequired && named("query").some(({ required }) => required)) {
     return "its body is optional but a query input is required";
   }
@@ -85,15 +95,13 @@ export function methodSource(name, operation) {
     at.replace(`{${name}}`, `\${${isText ? `encodeURIComponent(${argument})` : argument}}`), path);
   const query = named("query");
   const retryKey = named("header").find(({ name }) => name === RETRY_KEY);
-  const headers = retryKey?.required
-    ? `headers: { "${RETRY_KEY}": idempotencyKey }`
-    : `headers: idempotencyKey ? { "${RETRY_KEY}": idempotencyKey } : undefined`;
+  const headers = `headers: idempotencyKey ? { "${RETRY_KEY}": idempotencyKey } : undefined`;
   const sent = [body && "body", query.length && "query", retryKey && headers].filter(Boolean);
   const args = [
     ...inPath.map(({ argument, isText }) => `${argument}: ${isText ? "string" : "number | string"}`),
     ...(body ? [`body${bodyRequired ? "" : "?"}: BodyOf<"${id}">`] : []),
     ...(query.length ? [`query${query.some(({ required }) => required) ? "" : "?"}: QueryOf<"${id}">`] : []),
-    ...(retryKey ? [`idempotencyKey${retryKey.required ? "" : "?"}: string`] : []),
+    ...(retryKey ? ["idempotencyKey?: string"] : []),
   ];
   const quoted = inPath.length ? `\`${url}\`` : `"${url}"`;
   return [

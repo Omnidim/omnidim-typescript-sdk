@@ -75,6 +75,18 @@ describe("methods for new operations", () => {
     expect(files["callerMemory.ts"]).toContain("${encodeURIComponent(noteId)}`, { body });");
   });
 
+  it("asks for a hand-written method when two path inputs would share a name", () => {
+    const twice = ["note_id", "noteId"].map((name) => ({ ...noteId, name }));
+    const spec = {
+      paths: {
+        "/caller_memory/callers": { get: listed },
+        "/caller_memory/notes/{note_id}/{noteId}": { put: { ...fresh, parameters: twice } },
+      },
+    };
+    const { added, skipped } = addMissingMethods(spec, { "callerMemory.ts": CALLER_MEMORY }, []);
+    expect({ added, reason: skipped.join() }).toEqual({ added: [], reason: expect.stringContaining("share a name") });
+  });
+
   it("drops only the words the resource already says", () => {
     for (const [resource, id, name] of [
       ["reseller", "setResellerMarkup", "setMarkup"],
@@ -115,6 +127,7 @@ describe("methods for new operations", () => {
       [{ parameters: [] }, "path inputs differ"],
       [{ parameters: [{ ...noteId, schema: { type: "object" } }] }, "note_id"],
       [{ parameters: [noteId, { name: "mode", in: "cookie" }] }, "cookie"],
+      [{ parameters: [noteId, { name: "Idempotency-Key", in: "header", required: true }] }, "requires a header"],
       [{ parameters: [noteId, { name: "mode", in: "query", required: true }], requestBody: { content: json } }, "optional"],
     ] as const) {
       const { files, added, skipped } = add({ ...fresh, ...change });
