@@ -1664,7 +1664,7 @@ export interface paths {
          *     in an object with the provider's name. `GET /providers/phone_numbers`
          *     lists every provider with its fields and where to find each one.
          *
-         *     RingCentral, Voicelink, Vobiz and `sip` need SIP trunking on your
+         *     RingCentral, Voicelink, Vobiz, Telnyx and `sip` need SIP trunking on your
          *     account. A RingCentral import waits for RingCentral to accept the
          *     details, so allow 90 seconds before you time out.
          */
@@ -4175,532 +4175,230 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description The price you pay for each product, before any markup. */
-        ResellerOwnPrices: {
-            /** @description Your outbound telephony rate. `null` when you pay each call's own rate. */
-            telephony_outbound?: {
-                /** @example 0.01 */
-                per_minute?: number;
-                /** @example USD */
-                currency?: string;
-            } | null;
-            /** @description Your inbound telephony rate. `null` when you pay each call's own rate. */
-            telephony_inbound?: {
-                /** @example 0.01 */
-                per_minute?: number;
-                /** @example USD */
-                currency?: string;
-            } | null;
-            /** @description The lowest monthly rent you pay for a phone number. */
-            phone_number?: {
-                /** @example 2 */
-                per_month?: number;
-                /** @example USD */
-                currency?: string;
-                /** @description `true` when carriers charge different rents, so the figure is the lowest. */
-                varies?: boolean;
-            } | null;
-            /** @description What you pay for each extra concurrent call, per month. */
-            concurrency?: {
-                /** @example 5 */
-                per_month?: number;
-                /** @example USD */
-                currency?: string;
-            };
-        };
-        ResellerMarkup: {
-            /** @example 42 */
-            id?: number;
-            /**
-             * @description The client the markup covers. `null` means every client of yours.
-             * @example null
-             */
-            organization_id?: number | null;
-            product?: components["schemas"]["ResellerMarkupProduct"];
-            /**
-             * @description Percent added to your own price.
-             * @example 20
-             */
-            percent?: number;
-        };
-        /** @description Your brand and custom email server state. The SMTP password is never returned. */
-        ResellerIdentityState: {
+        /**
+         * @description Your organization's wallet: what is left, what it buys, and the
+         *     limits around it. Every money figure marked USD is USD, because
+         *     that is the currency the balance and all platform rates are held
+         *     in.
+         */
+        AccountBalance: {
+            /** @description Always `true` on a `200`. */
             success?: boolean;
-            /** @description Whether this account may hold a brand. When `false`, every write returns `403`. */
-            can_use_brand_identity?: boolean;
-            /** @description Whether this account may send clients' emails through its own email server. */
-            can_use_custom_smtp?: boolean;
-            /** @description `false` until the first save. */
-            has_identity?: boolean;
-            /** @description The saved brand. Empty until the first save. Other branding keys can appear. */
-            identity?: {
-                platform_name?: string;
-                company_name?: string;
-                logo_url?: string;
-                primary_color?: string;
-                real_email?: string;
-            } & {
-                [key: string]: unknown;
-            };
-            smtp?: {
-                /** @description A server is saved. */
-                configured?: boolean;
-                /** @description Clients' emails go out through the saved server now. */
-                active?: boolean;
-                host?: string;
-                port?: number;
-                username?: string;
-                /** @enum {string} */
-                encryption?: "starttls" | "ssl" | "none";
-                from_email?: string;
-            };
-        };
-        Pagination: {
-            /** @example 1 */
-            page?: number;
-            /** @example 30 */
-            page_size?: number;
-            /** @example 100 */
-            total?: number;
-        };
-        Error: {
-            error?: string;
-            message?: string;
-        };
-        ChatTurn: {
-            /** @example 4521 */
-            session_id?: number;
-            /**
-             * @description What the agent said.
-             * @example Tomorrow at 10 is open. Can I have your name?
-             */
-            reply?: string;
-            /** @description Tools the agent called on this turn, with their arguments and the result it got. */
-            tool_calls?: {
-                function_name?: string;
-                /** @description The arguments the agent passed. */
-                args?: unknown;
-                /** @description What the tool returned to the agent. */
-                result?: unknown;
-                success?: boolean;
-                error?: string;
-                /**
-                 * @description Test chats only. Where the result came from: your
-                 *     `tool_results` (`scripted`), an empty success because you
-                 *     scripted nothing for this tool (`default`), or the tool itself
-                 *     (`real`: the end call and transfer tools).
-                 * @enum {string}
-                 */
-                source?: "scripted" | "default" | "real";
-            }[];
-            /** @description True when the agent ended the chat on this turn (same as `status` being `ended`). */
-            should_end?: boolean;
-            /**
-             * @description `ended` when the agent closed the chat on this turn, with its end
-             *     call or transfer tool. The chat is already saved: show the reply,
-             *     and do not call End chat session. The fields below are then set.
-             * @enum {string}
-             */
-            status?: "active" | "ended";
-            ended_by?: components["schemas"]["ChatEndedBy"];
-            /**
-             * @description When the agent transferred the chat, the number it sent the customer to.
-             * @example +15551234567
-             */
-            transferred_to?: string | null;
-            transcript?: components["schemas"]["ChatTranscript"];
-        };
-        /**
-         * @description How the chat ended: the agent ran its end call tool (`agent`) or
-         *     transfer tool (`transfer`), you called End chat session (`client`),
-         *     nobody wrote for 30 minutes (`idle`), or the agent sent 100 replies
-         *     (`turn_limit`). Null while the chat is active.
-         * @enum {string|null}
-         */
-        ChatEndedBy: "agent" | "transfer" | "client" | "idle" | "turn_limit" | null;
-        /** @description Test chats only, on Create chat session. What you need to plan scenarios. */
-        ChatBriefing: {
-            /**
-             * @description Test chats talk to your latest edits, before you publish.
-             * @enum {string}
-             */
-            agent_version?: "draft";
-            tools?: {
-                /** @description The exact name to key `tool_results` by. */
+            organization?: {
+                /** @example 14 */
+                id?: number;
+                /** @example Demo Organization */
                 name?: string;
-                description?: string;
-                parameters?: {
-                    [key: string]: unknown;
-                };
-                /** @description True for the end call and transfer tools, which run for real and end the chat. */
-                runs_in_test?: boolean;
+            };
+            balance?: {
+                /**
+                 * @description Remaining balance in USD. Can be negative when an account has
+                 *     been drawn past zero.
+                 * @example 42.5137
+                 */
+                amount?: number;
+                /**
+                 * @description Always `USD`. The balance and every platform rate are held in USD.
+                 * @example USD
+                 */
+                currency?: string;
+            };
+            /**
+             * @description How many minutes of conversation the balance buys **at
+             *     `rates_per_minute_usd`**. An estimate at today's rate; rates can
+             *     change.
+             *
+             *     It counts the voice-AI rate only. The rate used is the highest
+             *     your calls can bill at, so for web calls the real figure is this
+             *     or better. Phone calls also pay telephony out of the same balance,
+             *     so for phone calls the real figure is lower.
+             *
+             *     `null` means no rate is set for your organization, so no honest
+             *     estimate exists. Treat it as unknown rather than as zero or
+             *     unlimited. `0` means the balance buys nothing, which is also the
+             *     answer when the balance is negative.
+             * @example 212.6
+             */
+            estimated_minutes_remaining?: number | null;
+            /**
+             * @description A single rate, not a basic/premium pair: the highest voice-AI rate
+             *     per minute your calls can bill at, in USD. A call bills at your
+             *     premium rate whenever the agent uses a premium model for its
+             *     language, speech-to-text or text-to-speech, which varies per
+             *     agent. Reporting the higher of the two means
+             *     `estimated_minutes_remaining` never overstates your voice-AI
+             *     minutes. Telephony is not included.
+             * @example 0.2
+             */
+            rates_per_minute_usd?: number;
+            /**
+             * @description Present only when your account has a negotiated telephony rate.
+             *     When it is absent, telephony is billed at the live carrier rate for
+             *     the destination, which varies by country and is not one number.
+             *     It is the rate your account is billed, including your reseller's
+             *     markup if you are a reseller's client.
+             * @example 0.0053
+             */
+            outbound_telephony_per_minute_usd?: number;
+            /**
+             * @description The inbound telephony rate your account is billed per minute, in
+             *     USD, including your reseller's markup if you are a reseller's
+             *     client. Omitted when your account is billed each number's own rate.
+             * @example 0.0053
+             */
+            inbound_telephony_per_minute_usd?: number;
+            plan?: {
+                /** @example 3 */
+                id?: number | null;
+                /** @example Growth */
+                name?: string | null;
+                /**
+                 * @example Monthly
+                 * @enum {string|null}
+                 */
+                billing_interval?: "Monthly" | "Yearly" | "One Time" | null;
+                /**
+                 * @description Whether the account still has usage-based billing from an earlier plan. New plans don't include it.
+                 * @example false
+                 */
+                is_usage_based?: boolean;
+                /**
+                 * @description Gateway subscription state, or `null` when the organization has no subscription.
+                 * @example active
+                 */
+                subscription_status?: string | null;
+                /**
+                 * Format: date-time
+                 * @description Start of the next billing period, ISO 8601 UTC. Present only
+                 *     while the subscription is `active`; `null` on a canceled or
+                 *     past-due subscription, where the period end is not a renewal.
+                 * @example 2026-10-15T09:31:00Z
+                 */
+                renews_at?: string | null;
+            };
+            /**
+             * @description Simultaneous calls. `available` is your real headroom: where a
+             *     further ceiling applies to your account, it is already accounted
+             *     for, so you never need to combine this with anything else.
+             */
+            concurrency?: {
+                /** @example 10 */
+                limit?: number;
+                /** @example 2 */
+                in_use?: number;
+                /**
+                 * @description Never negative.
+                 * @example 8
+                 */
+                available?: number;
+            };
+            /** @description Whether a low balance will top itself up. Never includes the saved instrument. */
+            auto_recharge?: {
+                /** @example true */
+                enabled?: boolean;
+                /**
+                 * @description A recharge triggers when the balance drops below this, in USD.
+                 * @example 5
+                 */
+                threshold_usd?: number;
+                /**
+                 * @description Headroom above the threshold, in USD. A recharge restores the
+                 *     balance to `threshold_usd + amount_usd`, so each charge is that
+                 *     target minus the balance at the time, not a fixed amount.
+                 * @example 20
+                 */
+                amount_usd?: number;
+            };
+        };
+        /**
+         * @description Your organization's plan, its add-ons, its concurrency, the features
+         *     the plan includes, and the phone numbers that renew soon.
+         */
+        AccountPlan: {
+            organization?: {
+                id?: number;
+                name?: string;
+            };
+            /** @description Facts about the account, for support. */
+            account?: {
+                /**
+                 * Format: date-time
+                 * @description When your organization was created.
+                 */
+                created_at?: string;
+                /** @description `true` when your organization has an active plan or any user of your organization has made a successful payment. */
+                paid?: boolean;
+                /** @description Your organization's calls in the last 7 calendar days (UTC), today included. */
+                calls_last_7_days?: number;
+                /** @description Your organization's calls in the last 30 calendar days (UTC), today included. */
+                calls_last_30_days?: number;
+            };
+            plan?: {
+                id?: number | null;
+                /** @description Name of the active plan. */
+                name?: string | null;
+                billing_interval?: string | null;
+                /** @description Whether the account still has usage-based billing from an earlier plan. New plans don't include it. */
+                is_usage_based?: boolean;
+                /** @description Status of the plan's subscription, for example `active`, `past_due` or `canceled`. */
+                subscription_status?: string | null;
+                /**
+                 * Format: date-time
+                 * @description When an active subscription renews.
+                 */
+                renews_at?: string | null;
+                /**
+                 * Format: date-time
+                 * @description When a subscription that is not renewing runs out. `null` while it renews.
+                 */
+                expires_at?: string | null;
+            };
+            /** @description Concurrency add-ons that are live, plus the ones that ended in the last 30 days. */
+            add_ons?: {
+                /** @enum {string} */
+                type?: "concurrency";
+                /** @description Where the add-on came from, for example `Purchased Concurrency` or `Subscription Plan`. */
+                name?: string;
+                /** @description Concurrent calls the add-on gives. */
+                quantity?: number;
+                /** @enum {string} */
+                status?: "active" | "grace" | "expired";
+                /** Format: date-time */
+                expires_at?: string | null;
+                auto_renew?: boolean;
             }[];
-            /** @description The dynamic variables the agent's prompt uses. */
-            dynamic_variables?: string[];
-            /** @description Of those, the ones this session did not get in `custom_variables`. */
-            missing_variables?: string[];
-        };
-        /**
-         * @description The whole chat, oldest first, once it has ended. The greeting has no customer line.
-         * @example [
-         *       {
-         *         "role": "agent",
-         *         "text": "Hi, this is Sam from Demo Dental. How can I help?"
-         *       },
-         *       {
-         *         "role": "customer",
-         *         "text": "I need to talk to a person."
-         *       },
-         *       {
-         *         "role": "agent",
-         *         "text": "Sure, I am transferring you to +15551234567 now."
-         *       }
-         *     ]
-         */
-        ChatTranscript: {
-            /** @enum {string} */
-            role?: "agent" | "customer";
-            text?: string;
-        }[];
-        SessionError: {
-            /** @description Machine-readable error code. */
-            error?: string;
-            /** @description Human-readable explanation. */
-            error_description?: string;
-            /**
-             * @description Stable, specific reason. Present on the newer endpoints (Voice
-             *     cloning, WhatsApp); older endpoints return only `error`.
-             */
-            code?: string;
-            /**
-             * @description Correlates this response with the server log. Present alongside
-             *     `code`. Also sent as the `X-Request-Id` header.
-             */
-            request_id?: string;
-        };
-        /**
-         * @description The v1 error envelope. Some errors add keys: `errors` (validation
-         *     issues), `op_index` and `hint` (a refused op), `revision` (the current
-         *     revision after a conflict).
-         */
-        WorkflowError: {
-            /** @description Machine-readable error code, such as `revision_conflict`. */
-            error?: string;
-            /** @description Human-readable explanation. */
-            error_description?: string;
-            /** @description Stable, specific reason. Present on 400 errors and auth errors. */
-            code?: string;
-            /** @description Correlates this response with the server log. Also sent as the `X-Request-Id` header. */
-            request_id?: string;
-            /** @description On `validation_failed`, the issues that blocked the request. */
-            errors?: components["schemas"]["WorkflowIssue"][];
-            /** @description On `invalid_op`, the zero-based position of the op that failed. */
-            op_index?: number;
-            /** @description On `invalid_op`, what to do next. */
-            hint?: string;
-            /** @description On `revision_conflict`, the current revision of the draft. */
-            revision?: string;
-        };
-        /** @description One problem found in a draft. */
-        WorkflowIssue: {
-            /**
-             * @description Stable issue code. `not_found`: an id is not in this workspace, pick one with
-             *     `listWorkflowFieldOptions`. `templated_ref`: an id field holds a `{{ }}` template; ids
-             *     must be literal. Others include `missing_field`, `bad_option`, `bad_handle`,
-             *     `unreachable`, `trigger_count`, `unknown_type`, `unknown_reference` and `malformed`.
-             */
-            code?: string;
-            message?: string;
-            /** @description Id of the node the issue is about, if any. */
-            node?: string | null;
-            /** @description Config field the issue is about, if any. */
-            field?: string | null;
-            /** @description What to do to fix it. */
-            hint?: string | null;
-        };
-        /** @description What validation found. Errors block publish. Warnings do not. */
-        WorkflowIssues: {
-            errors?: components["schemas"]["WorkflowIssue"][];
-            warnings?: components["schemas"]["WorkflowIssue"][];
-        };
-        /** @description A node as the API shows it. */
-        WorkflowNode: {
-            id?: string;
-            /** @description A node type from `listWorkflowNodeTypes`. */
-            type?: string;
-            label?: string | null;
-            position?: {
-                x?: number;
-                y?: number;
+            concurrency?: {
+                /** @description Calls your organization can run at once. */
+                limit?: number;
+                /** @description Calls running now. */
+                in_use?: number;
+                /** @description Calls you can start now. */
+                available?: number;
             };
-            /**
-             * @description Only in `view=full`. The node's settings. The fields for each node
-             *     type come from `getWorkflowNodeType`. Secrets read back as
-             *     `********`.
-             */
-            config?: {
-                [key: string]: unknown;
-            };
-        };
-        WorkflowEdge: {
-            /** @description Id of the node the edge starts at. */
-            from?: string;
-            /** @description Id of the node the edge ends at. */
-            to?: string;
-            /** @description The output of the `from` node. `default` for a plain edge. */
-            handle?: string;
-        };
-        /** @description The editable version of a workflow. */
-        WorkflowDraft: {
-            version_id?: number;
-            /** @description Send this back in `editWorkflow`. It changes on every edit, including edits made in the dashboard. */
-            revision?: string;
-            nodes?: components["schemas"]["WorkflowNode"][];
-            edges?: components["schemas"]["WorkflowEdge"][];
-        };
-        Workflow: {
-            id?: number;
-            name?: string;
-            /**
-             * @description `draft`: never published. `active`: the published version is live. `paused`: published but turned off.
-             * @enum {string}
-             */
-            status?: "draft" | "active" | "paused";
-            published_version_id?: number | null;
-            /** @description Set when the workflow takes a webhook trigger. */
-            webhook_url?: string | null;
-            draft?: components["schemas"]["WorkflowDraft"] | null;
-        };
-        WorkflowSummary: {
-            id?: number;
-            name?: string;
-            /** @enum {string} */
-            status?: "draft" | "active" | "paused";
-            /** @description ISO 8601 time of the last change. */
-            updated_at?: string | null;
-        };
-        /** @description One setting of a node type. */
-        WorkflowNodeField: {
-            /** @enum {string} */
-            type?: "text" | "number" | "boolean" | "enum" | "ref" | "ref_list" | "map" | "list" | "json";
-            required?: boolean;
-            /** @description The field is required only when another field has this value. */
-            required_if?: {
-                [key: string]: unknown;
-            };
-            /** @description The value the node uses when the field is missing. */
-            default?: unknown;
-            /** @description For `enum`, the accepted values. */
-            options?: unknown[];
-            /** @description For `ref`, what the id points at. Get the choices from `listWorkflowFieldOptions`. */
-            ref?: string;
-            /** @description For `ref`, the field whose value narrows the choices. Pass its value as `depends`. */
-            depends_on?: string;
-            /** @description For `list`, the fields of each item. */
-            items?: {
-                [key: string]: unknown;
-            };
-            /** @description `{{ context.<node>.<field> }}` expressions are filled in at run time. */
-            templated?: boolean;
-            /** @description Holds a credential. It reads back as `********`. */
-            secret?: boolean;
-            /** @description Only with `detail=full`. */
-            description?: string;
-            /** @description Only with `detail=full`. */
-            example?: unknown;
-        };
-        WorkflowNodeTypeSummary: {
-            type?: string;
-            label?: string;
-            /** @description One of `triggers`, `messaging`, `calls`, `flow`, `ai`, `crm`, `integrations`. */
-            category?: string;
-            /** @enum {string} */
-            kind?: "trigger" | "action" | "flow" | "note";
-            /** @description True when the node has a real outside effect, such as a message, a call or a CRM write. */
-            sends?: boolean;
-            description?: string;
-        };
-        /** @description One node type with the settings it reads. */
-        WorkflowNodeType: {
-            type?: string;
-            label?: string;
-            category?: string;
-            /** @enum {string} */
-            kind?: "trigger" | "action" | "flow" | "note";
-            /** @description Only with `detail=full`. */
-            description?: string;
-            sends?: boolean;
-            /** @description The node's settings, by name. Put these under `config` in an op. */
-            fields?: {
-                [key: string]: components["schemas"]["WorkflowNodeField"];
-            };
-            /** @description The outputs an edge can start from. `default` is a plain edge. */
-            outputs?: string[];
-            /** @description Only with `detail=full`. What later nodes can read as `{{ context.<node id>.<key> }}`. */
-            output_example?: {
-                [key: string]: unknown;
-            };
-        };
-        WorkflowOption: {
-            /** @description The value to put in the field. */
-            id?: number;
-            label?: string;
-        };
-        WorkflowExecutionStep: {
-            /** @description Id of the node. */
-            node?: string;
-            /** @description Step result, such as `success`, `error` or `waiting_time`. */
-            status?: string;
-            error?: string | null;
-            /**
-             * @description Set when the step got an HTTP error back but went on, for example a Custom API
-             *     call that got HTTP 404 while "fail on non-2xx" is off.
-             */
-            warning?: string | null;
-            /** @description What the node produced. */
-            output?: unknown;
-        };
-        WorkflowExecution: {
-            id?: number;
-            /** @enum {string} */
-            state?: "running" | "waiting" | "completed" | "failed" | "cancelled";
-            /** @description True for a run started by `testWorkflow`. */
-            test?: boolean;
-            steps?: components["schemas"]["WorkflowExecutionStep"][];
-        };
-        WorkflowExecutionSummary: {
-            id?: number;
-            /** @enum {string} */
-            state?: "running" | "waiting" | "completed" | "failed" | "cancelled";
-            /** @description True for a run started by `testWorkflow`. */
-            test?: boolean;
-            /** @description The call that started the run, if a call did. */
-            call_sid?: string | null;
-            /** @description When the run started (UTC). */
-            started_at?: string;
-            /** @description When the run last changed (UTC). */
-            updated_at?: string;
-            /** @description The id of the first step that failed. */
-            failed_node?: string | null;
-            /** @description That step's error. */
-            error?: string | null;
-            /** @description The id of the first step that got an HTTP error back but went on. */
-            warning_node?: string | null;
-            /**
-             * @description Why that step needs a look, for example a Custom API call that got HTTP 404.
-             *     The run still reads completed when "fail on non-2xx" is off.
-             */
-            warning?: string | null;
-        };
-        /**
-         * @description One line of a client's calls in a period. Each breakdown names its line
-         *     by one key: `day`, `agent_id`, `campaign_id`, `phone_number` or
-         *     `direction`.
-         */
-        ResellerUsageRow: {
-            /** Format: date */
-            day?: string;
-            agent_id?: number | null;
-            campaign_id?: number | null;
-            phone_number?: string;
-            direction?: string;
-            /** @description The agent, campaign, number or direction. Not on `by_day` lines. */
-            name?: string;
-            calls?: number;
-            /** @description Billable Voice AI minutes. */
-            minutes?: number;
-            /** @description Voice AI spend. */
-            amount?: number;
-            telephony_minutes?: number;
-            telephony_amount?: number;
-            total_amount?: number;
-        };
-        /**
-         * @description A voice cloned from an audio sample. Created asynchronously: `status` is
-         *     `processing` until the provider finishes, then `ready` or `failed`.
-         *     `voice_id` is the provider id an agent uses, and is `null` until ready.
-         */
-        ClonedVoice: {
-            /** @example 412 */
-            id?: number;
-            /** @example Front desk */
-            name?: string;
-            description?: string | null;
-            /** @example en */
-            language?: string;
-            /** @enum {string} */
-            gender?: "male" | "female";
-            /** @enum {string} */
-            status?: "processing" | "ready" | "failed";
-            /**
-             * @description The provider voice id. Put it in an agent's `voice.voice_id` with
-             *     `voice.provider: cartesia`. `null` until `status` is `ready`.
-             * @example 8a1c2f5e-3b7d-4c9a-9f21-2e6b0d4a7c88
-             */
-            voice_id?: string | null;
-            /**
-             * @description An mp3 preview of the cloned voice, when one exists. Fetching it
-             *     needs your API key in the `Authorization: Bearer` header, so a
-             *     browser `<audio>` tag cannot play it directly.
-             */
-            sample_url?: string | null;
-            /**
-             * @description Present only when `status` is `failed`. Deliberately generic: no
-             *     provider name and no internal detail.
-             */
-            error?: string | null;
-            /** @description ISO 8601 time in UTC, with no offset. */
-            created_at?: string | null;
-            /** @description ISO 8601 time in UTC, with no offset. */
-            ready_at?: string | null;
-        };
-        /**
-         * @description One carrier in a region: a network you can buy numbers from, with its
-         *     own stock and its own identity verification.
-         */
-        ShopCarrier: {
-            /**
-             * @description How you address this carrier. Stable across a rename, so it is safe to store.
-             * @example carrier-1
-             */
-            carrier?: string;
-            /**
-             * @description Display name for the carrier.
-             * @example Carrier 1
-             */
-            label?: string;
-            /**
-             * @description What this carrier stocks, so you can tell them apart.
-             * @example Landline numbers, 80 series.
-             */
-            description?: string;
-            /** @description Whether a client must complete this carrier's verification before buying on it. */
-            kyc_required?: boolean;
-            /**
-             * @description `true` while this carrier is not taking orders. It is still
-             *     named, so a stored name keeps resolving; buy on the other one
-             *     meanwhile.
-             */
-            unavailable?: boolean;
-            /** @description Short reason, when the carrier is unavailable. `null` otherwise. */
-            unavailable_note?: string | null;
-            /**
-             * @description `true` while this carrier is not accepting new identity
-             *     verification. Its numbers stay on sale, and clients already
-             *     verified with it can still buy. Everyone else can verify and buy
-             *     on another carrier of the region, or try again later.
-             */
-            kyc_paused?: boolean;
-        };
-        CarrierRequiredError: components["schemas"]["SessionError"] & {
-            /** @enum {string} */
-            region?: "IN" | "US";
-            /**
-             * @description The carriers to choose from, each with what it stocks, so the
-             *     refusal carries its own fix and is where you discover the
-             *     names.
-             */
-            carriers?: components["schemas"]["ShopCarrier"][];
+            /** @description Each feature sold on plans, and whether your plan includes it. */
+            features?: {
+                /** @example whatsapp */
+                key?: string;
+                /** @example WhatsApp */
+                name?: string;
+                /** @description Whether your organization has the feature. */
+                available?: boolean;
+            }[];
+            /** @description Phone numbers bought from us that renew in the next 14 days, soonest first. */
+            numbers_renewing_soon?: {
+                phone_number?: string;
+                /** Format: date-time */
+                renews_at?: string;
+                /** @description `false` when the number is set to be released on its date instead. */
+                auto_renew?: boolean;
+                /** @description What the renewal costs. `0` when `auto_renew` is `false`. */
+                renewal_cost_usd?: number;
+                /**
+                 * @description Whether your balance covers this renewal, after the renewals
+                 *     due before it. `null` when `auto_renew` is `false`.
+                 */
+                wallet_covers?: boolean | null;
+            }[];
         };
         /** @description An AI voice agent. */
         Agent: {
@@ -4721,7 +4419,9 @@ export interface components {
             pre_call?: {
                 integration_id?: number;
                 inputs?: {
-                    [key: string]: Record<string, never>;
+                    [key: string]: {
+                        [key: string]: unknown;
+                    };
                 };
                 variables?: {
                     [key: string]: string;
@@ -4822,1909 +4522,15 @@ export interface components {
             /** @description IDs of knowledge-base files attached to this agent. */
             attach_file_ids?: number[];
             /** @description Connected integration records (HubSpot, Salesforce, Slack, etc.). */
-            integrations?: Record<string, never>[];
-            flow_data?: Record<string, never> | boolean;
+            integrations?: {
+                [key: string]: unknown;
+            }[];
+            flow_data?: {
+                [key: string]: unknown;
+            } | boolean;
             bot_action_id?: number | boolean;
             /** @description Whether publishing and version history are enabled for this agent's organization. */
             can_publish?: boolean;
-        };
-        /** @description Present only when part of the request was not saved as sent: a `call_type` other than `Incoming` or `Outgoing`, a block such as `voice` sent as text or a list, or a `context_breakdown` where no section has a `title` or a `body`. Everything else in the request is saved. Fix the named field and send it again. */
-        AgentSaveWarnings: string[];
-        /** @description An agent as returned in the agent list. */
-        AgentSummary: {
-            id?: number;
-            name?: string;
-            bot_type?: string;
-            /** @enum {string} */
-            bot_call_type?: "Incoming" | "Outgoing";
-            user_id?: number;
-            user_name?: string;
-            bot_action_name?: string | boolean;
-            /** @description Display names of the languages the agent supports. */
-            language?: string[];
-            /** @description Display name of the agent's voice. */
-            voice?: string | boolean;
-            voice_provider?: string;
-            voice_external_id?: string;
-            /** @description `false` when not set. */
-            voice_name?: string | boolean;
-            english_voice_accent?: string;
-            llm_service?: string;
-            is_filler_enable?: boolean;
-            filler_after_sec?: number;
-            /** @description `false` when not set. */
-            fillers?: string[] | boolean;
-            llm_straming_enabled?: boolean;
-            allow_to_delete?: boolean;
-            status_of_building_flow?: string;
-            dynamic_variables?: Record<string, never>[];
-            flow_data?: Record<string, never> | boolean;
-            agent_creation_error?: string;
-            attach_file_ids?: number[];
-            /** @description `false` when not set. */
-            attach_file_access_description?: string | boolean;
-            integration_ids?: number[];
-            integrations?: Record<string, never>[];
-            enable_web_search?: boolean;
-            /** @description `false` when not set. */
-            web_search_engine?: string | boolean;
-            post_call_config_ids?: Record<string, never>[];
-            is_end_call_enabled?: boolean;
-            end_call_condition?: string;
-            end_call_message?: string;
-            end_call_message_type?: string;
-            end_call_message_prompt?: string;
-            voicemail_enabled?: boolean;
-            screening_detection_enabled?: boolean;
-            background_noice_name?: string | boolean;
-            background_audio_volume?: number;
-            background_noise_enabled?: boolean;
-            initial_ringing_sound_enabled?: boolean;
-            speech_speed?: number;
-            organization_branch_ids?: Record<string, never>[];
-            closed_organization_branch_ids?: Record<string, never>[];
-        };
-        /** @description A saved snapshot of an agent's configuration. */
-        AgentVersion: {
-            id?: number;
-            version_number?: number;
-            /** @description Display name of the version. `Auto-saved` for automatic versions and `Backup before restore` for system versions. */
-            name?: string;
-            note?: string;
-            /**
-             * @description `manual`: a person saved it, or the agent was published. `system`: a backup taken automatically before a restore.
-             * @enum {string}
-             */
-            kind?: "manual" | "system";
-            created_by?: {
-                id?: number;
-                name?: string;
-            };
-            /** Format: date-time */
-            create_date?: string;
-            /** @description At-a-glance counts of what the version contains. */
-            summary?: {
-                llm_service?: string;
-                voice_name?: string;
-                bot_type?: string;
-                languages?: string[];
-                context_sections?: number;
-                transfer_options?: number;
-                post_call_configs?: number;
-                knowledge_files?: number;
-                integrations?: number;
-                flow_nodes?: number;
-            };
-            /** @description What changed in this version compared with the previous one. Included when listing versions. `first` is true for the earliest version, which has nothing before it to compare. */
-            change_summary?: {
-                first?: boolean;
-                /** @description Number of settings that changed. */
-                count?: number;
-                /** @description The changed settings, most useful first. */
-                items?: {
-                    /** @example Transcription */
-                    label?: string;
-                    /** @example Cartesia */
-                    old?: string | null;
-                    /** @example Soniox */
-                    new?: string | null;
-                }[];
-            };
-        };
-        /** @description A single call log entry. */
-        Call: {
-            /** @example 3517893 */
-            id?: number;
-            bot_name?: string;
-            organization_branch_name?: string;
-            is_bot_response?: boolean;
-            /**
-             * @description Display-formatted timestamp (`MM/DD/YYYY HH:MM:SS`).
-             * @example 05/06/2026 13:31:54
-             */
-            time_of_call?: string;
-            from_number?: string;
-            to_number?: string;
-            /** @enum {string} */
-            call_direction?: "inbound" | "outbound";
-            /**
-             * @description Name of the OmniDimension carrier that ran the call, as the number shop shows it. `null` when the call ran on a provider you connected yourself, or was not a phone call.
-             * @example Carrier 1
-             */
-            carrier_label?: string | null;
-            /** @example completed */
-            call_status?: string;
-            /**
-             * @description Display-formatted duration (`M:S`). `false` when not set.
-             * @example 0:42
-             */
-            call_duration?: string | boolean;
-            /**
-             * @description How long the call lasted, in seconds. A 1 m 27 s call is `87`.
-             * @example 87
-             */
-            total_call_duration_seconds?: number;
-            /**
-             * @description The seconds part of the call length. A 1 m 27 s call is `27`. Use `total_call_duration_seconds` for the whole length.
-             * @example 27
-             */
-            call_duration_in_seconds?: number;
-            /**
-             * @description The whole minutes part of the call length. A 1 m 27 s call is `1`.
-             * @example 1
-             */
-            call_duration_in_minutes?: number;
-            /** @description Signed URL to the recording, or `false` if unavailable. */
-            recording_url?: string | boolean;
-            internal_recording_url?: string | boolean;
-            /**
-             * @description `false` when not set.
-             * @example Voice
-             */
-            channel_type?: string | boolean;
-            /**
-             * @description `false` when not set.
-             * @example Positive
-             */
-            sentiment_score?: string | boolean;
-            /** @description `false` when not set. */
-            sentiment_analysis_details?: string | boolean;
-            /** @description Full transcript with `<br/>`-separated turns. */
-            call_conversation?: string;
-            extracted_variables?: {
-                [key: string]: unknown;
-            };
-            interactions?: {
-                [key: string]: unknown;
-            }[];
-            post_call_actions?: {
-                [key: string]: unknown;
-            };
-            cqs_score?: number;
-            prompt_tokens?: number;
-            completion_tokens?: number;
-            total_tokens?: number;
-            model_name?: string | null;
-            asr_service?: string | null;
-            tts_service?: string | null;
-            is_simulation?: boolean;
-            is_voicemail?: boolean;
-            amd_detected?: boolean;
-            hangup_source?: string | null;
-            hangup_reason?: string | null;
-            /** @description Why a failed call could not be placed, as a fixed code. `country_not_enabled` means the number or line used can't call that country. `null` for every other call. New codes may be added. */
-            failure_code?: string | null;
-            /** @description The post-call actions this call was dialed with through `__post_call_actions` ([Per-call post-call actions](/docs/per-call-post-call-actions)). When `applied` is not empty, these replaced the agent's own post-call actions for this call, so the agent's Google Sheets, Slack, CRM and other actions did not run. `null` when the call ran the agent's own actions. */
-            post_call_override?: null | {
-                /** @description The deliveries that ran for this call (email and webhook). */
-                applied?: {
-                    [key: string]: unknown;
-                }[];
-                /** @description Items that were sent but dropped, each with its `channel`, `code` and `message`. */
-                ignored?: {
-                    [key: string]: unknown;
-                }[];
-            };
-            /** @description How the call was started: `campaign` (a bulk-call campaign), `workflow` (a workflow step), `dashboard_test` (a test call from the dashboard), `web_call` (a web or widget call), `chat` (a chat or widget chat), or `api` (anything else, such as the API or SDK). Null for a call with no call request, such as an inbound call. */
-            started_by?: ("campaign" | "workflow" | "dashboard_test" | "web_call" | "chat" | "api") | null;
-            call_request_id?: {
-                [key: string]: unknown;
-            };
-            /** @description Variables the call was given, such as the bulk-call contact's `custom_variables`. Left out when the list uses `include_details=false`. */
-            custom_variables?: {
-                [key: string]: unknown;
-            };
-            /** @description What the agent's Pre-call API returned for this call. `false` when no lookup ran. Left out when the list uses `include_details=false`. */
-            pre_call_result?: {
-                /** @description Your API answered with a usable reply. */
-                ok?: boolean;
-                /** @description Why there was no usable reply, such as `caller_not_found`, `timeout` or `http_status`. Null when `ok` is true. */
-                reason?: string | null;
-                http_status?: number | null;
-                /** @description How long the lookup took, in milliseconds. */
-                ms?: number;
-                /** @description The variables the agent was given. */
-                variables?: {
-                    [key: string]: unknown;
-                };
-                /** @description Reply fields the agent does not use. */
-                unused?: string[];
-            } | boolean;
-            /** @description Metadata sent with the call request, such as a bulk-call contact's `metadata`. Not shown to the agent. Left out when the list uses `include_details=false`. */
-            metadata?: {
-                [key: string]: unknown;
-            };
-            /** @description ID of the bulk-call campaign that placed the call. Null when the call is not from a campaign. Returned by Get call log only. */
-            bulk_call_id?: number | null;
-            /** @description Name of the bulk-call campaign that placed the call. Null when the call is not from a campaign. Returned by Get call log only. */
-            bulk_call_name?: string | null;
-            /** @description What happened to the call transfer (numbers dialed, whether anyone answered). `null` when the agent did not try to transfer. Returned by Get call log only. */
-            transfer?: components["schemas"]["CallTransfer"] | null;
-            /** @description What each meter was charged on. The call time is rounded up to whole billing pulses before the per-minute rate applies. Returned by Get call log only. */
-            billing?: {
-                voice_ai?: components["schemas"]["CallLogMeterBilling"];
-                telephony?: components["schemas"]["CallLogMeterBilling"];
-                /** @description Set when the call was charged at more than one rate, because it used up one block of prepaid credit and continued on the next, each at the rates it was bought at. One item per block, oldest first; their amounts add up to the call cost. Empty for every other call. */
-                parts?: components["schemas"]["CallLogBillingPart"][];
-            };
-        };
-        /** @description The part of a call charged from one block of credit, at that block's rates. Amounts and rates are in USD. */
-        CallLogBillingPart: {
-            /**
-             * @description Voice AI seconds charged in this part.
-             * @example 102
-             */
-            voice_seconds?: number;
-            /**
-             * @description Voice AI rate for this part, USD per minute.
-             * @example 1
-             */
-            voice_rate?: number;
-            /**
-             * @description Telephony seconds charged in this part. 0 for a call without telephony.
-             * @example 0
-             */
-            telephony_seconds?: number;
-            /**
-             * @description Telephony rate for this part, USD per minute. 0 for a call without telephony.
-             * @example 0
-             */
-            telephony_rate?: number;
-            /**
-             * @description What this part cost, USD.
-             * @example 1.7
-             */
-            amount?: number;
-        };
-        /** @description One meter's billed time. Both values are null for calls charged before pulses were recorded, and for a meter the call was not charged on. */
-        CallLogMeterBilling: {
-            /**
-             * @description Seconds charged, the call time rounded up to whole pulses.
-             * @example 180
-             */
-            billed_seconds?: number | null;
-            /**
-             * @description The billing pulse in seconds (1, 15, 30 or 60).
-             * @example 15
-             */
-            pulse_seconds?: number | null;
-        };
-        /** @description Returned instead of `call_log_data` when `summary=day`. Counts and reply times only. */
-        CallLogDaySummary: {
-            /** Format: date */
-            date_from?: string;
-            /** Format: date */
-            date_to?: string;
-            /** @description Your account's time zone, which the days are counted in. */
-            time_zone?: string;
-            /** @description One entry per day that had calls, oldest first. */
-            days?: {
-                /** Format: date */
-                date?: string;
-                calls?: number;
-                /** @description Calls per `started_by` value. `none` counts calls with no call request, such as inbound calls. */
-                started_by?: {
-                    campaign?: number;
-                    workflow?: number;
-                    dashboard_test?: number;
-                    web_call?: number;
-                    chat?: number;
-                    api?: number;
-                    none?: number;
-                };
-                /** @description `with`: calls dialed with their own post-call actions, which replaced the agent's. `without`: the rest. */
-                post_call_override?: {
-                    with?: number;
-                    without?: number;
-                };
-                /** @description Per post-call channel used in the range (`webhook`, `email`, `hubspot`, `slack`, `salesforce`, `zoho_bigin`, `google_sheets`, `whatsapp`): calls with a `sent`, `failed`, `pending` (queued) or `other` delivery, and `none`, calls with no delivery on that channel. A call with a failed and a later sent delivery counts in both. Deliveries count on the day the delivery was created, usually minutes after the call, so a call just before midnight can count on the next day. */
-                deliveries?: {
-                    [key: string]: {
-                        sent?: number;
-                        failed?: number;
-                        pending?: number;
-                        other?: number;
-                        none?: number;
-                    };
-                };
-                replies?: components["schemas"]["CallLogDayReplies"];
-                calls_with?: components["schemas"]["CallLogDayMoments"];
-            }[];
-            /** @description The same reply and call numbers over the whole range, per agent version that served the calls. Numbered versions come first, then `version: null` for calls made while the agent had no published version. */
-            versions?: {
-                version?: number | null;
-                calls?: number;
-                replies?: components["schemas"]["CallLogDayReplies"];
-                calls_with?: components["schemas"]["CallLogDayMoments"];
-            }[];
-        };
-        /** @description The agent's replies to the caller. Greetings, "are you there?" prompts and replies the call could not time reliably are not counted. */
-        CallLogDayReplies: {
-            /** @description Replies counted. */
-            measured?: number;
-            /** @description Median time from the caller stopping to the agent starting to speak. Null when no reply was measured. */
-            median_ms?: number | null;
-            /** @description 90th percentile of the same time. Null when no reply was measured. */
-            p90_ms?: number | null;
-            /** @description Replies by the step that took longest: hearing the caller (`speech_recognition`), the AI answer (`ai_response`) or the voice (`voice_generation`). */
-            slowest_step?: {
-                speech_recognition?: number;
-                ai_response?: number;
-                voice_generation?: number;
-            };
-        };
-        /** @description Calls with at least one of these moments, as Get call events reports them: the caller's words ignored, the agent cut off, or a fallback to a backup provider. */
-        CallLogDayMoments: {
-            words_ignored?: number;
-            cut_off?: number;
-            fallback?: number;
-        };
-        /** @description One Calendly event type. */
-        CalendlyEventType: {
-            uri?: string;
-            name?: string;
-            duration_minutes?: number | null;
-            scheduling_url?: string;
-            /** @description The questions Calendly asks the invitee when booking, in order. */
-            custom_questions?: {
-                question?: string;
-                required?: boolean;
-                position?: number;
-                /** @description Calendly's question type, such as `text` or `single_select`. */
-                type?: string;
-                /** @description The allowed answers, for a question with choices. */
-                options?: string[];
-            }[];
-        };
-        SupportCase: {
-            case_number: string;
-            title: string;
-            description: string;
-            /** @enum {string} */
-            type: "bug" | "feature_request";
-            /**
-             * @description You file with `critical`, `high` or `medium`; support may set `low`.
-             * @enum {string}
-             */
-            priority: "critical" | "high" | "medium" | "low";
-            status: string;
-            status_label: string;
-            /** Format: date-time */
-            created_at: string;
-            messages: {
-                /** Format: date-time */
-                date?: string;
-                author?: string;
-                body?: string;
-                from_customer?: boolean;
-                from_support?: boolean;
-            }[];
-        };
-        /**
-         * @description Your organization's plan, its add-ons, its concurrency, the features
-         *     the plan includes, and the phone numbers that renew soon.
-         */
-        AccountPlan: {
-            organization?: {
-                id?: number;
-                name?: string;
-            };
-            /** @description Facts about the account, for support. */
-            account?: {
-                /**
-                 * Format: date-time
-                 * @description When your organization was created.
-                 */
-                created_at?: string;
-                /** @description `true` when your organization has an active plan or any user of your organization has made a successful payment. */
-                paid?: boolean;
-                /** @description Your organization's calls in the last 7 calendar days (UTC), today included. */
-                calls_last_7_days?: number;
-                /** @description Your organization's calls in the last 30 calendar days (UTC), today included. */
-                calls_last_30_days?: number;
-            };
-            plan?: {
-                id?: number | null;
-                /** @description Name of the active plan. */
-                name?: string | null;
-                billing_interval?: string | null;
-                /** @description Whether the account still has usage-based billing from an earlier plan. New plans don't include it. */
-                is_usage_based?: boolean;
-                /** @description Status of the plan's subscription, for example `active`, `past_due` or `canceled`. */
-                subscription_status?: string | null;
-                /**
-                 * Format: date-time
-                 * @description When an active subscription renews.
-                 */
-                renews_at?: string | null;
-                /**
-                 * Format: date-time
-                 * @description When a subscription that is not renewing runs out. `null` while it renews.
-                 */
-                expires_at?: string | null;
-            };
-            /** @description Concurrency add-ons that are live, plus the ones that ended in the last 30 days. */
-            add_ons?: {
-                /** @enum {string} */
-                type?: "concurrency";
-                /** @description Where the add-on came from, for example `Purchased Concurrency` or `Subscription Plan`. */
-                name?: string;
-                /** @description Concurrent calls the add-on gives. */
-                quantity?: number;
-                /** @enum {string} */
-                status?: "active" | "grace" | "expired";
-                /** Format: date-time */
-                expires_at?: string | null;
-                auto_renew?: boolean;
-            }[];
-            concurrency?: {
-                /** @description Calls your organization can run at once. */
-                limit?: number;
-                /** @description Calls running now. */
-                in_use?: number;
-                /** @description Calls you can start now. */
-                available?: number;
-            };
-            /** @description Each feature sold on plans, and whether your plan includes it. */
-            features?: {
-                /** @example whatsapp */
-                key?: string;
-                /** @example WhatsApp */
-                name?: string;
-                /** @description Whether your organization has the feature. */
-                available?: boolean;
-            }[];
-            /** @description Phone numbers bought from us that renew in the next 14 days, soonest first. */
-            numbers_renewing_soon?: {
-                phone_number?: string;
-                /** Format: date-time */
-                renews_at?: string;
-                /** @description `false` when the number is set to be released on its date instead. */
-                auto_renew?: boolean;
-                /** @description What the renewal costs. `0` when `auto_renew` is `false`. */
-                renewal_cost_usd?: number;
-                /**
-                 * @description Whether your balance covers this renewal, after the renewals
-                 *     due before it. `null` when `auto_renew` is `false`.
-                 */
-                wallet_covers?: boolean | null;
-            }[];
-        };
-        /** @description A bulk-call campaign. */
-        BulkCallSummary: {
-            /** @example 11880 */
-            id?: number;
-            name?: string;
-            /** @example ai_agent */
-            campaign_type?: string;
-            user_id?: number;
-            user_name?: string;
-            bot_id?: number;
-            bot_name?: string;
-            /**
-             * @description The campaign's outbound number as display text, for any carrier
-             *     (the name is historical). A rotating pool reads like
-             *     `+15551234567 +2 more`. For code, read `attached_phone_number`.
-             */
-            twilio_number?: string;
-            /**
-             * @description The number the campaign dials from now, in E.164: the current
-             *     number of a rotating pool, else the campaign's own number. `null`
-             *     when your key may not read that number.
-             * @example +15551234567
-             */
-            attached_phone_number?: string | null;
-            /**
-             * @description ID of `attached_phone_number`, the same ID you pass as
-             *     `phone_number_id` when creating a campaign. `null` when your key
-             *     may not read that number.
-             * @example 2041
-             */
-            attached_phone_number_id?: number | null;
-            /**
-             * @description ID of the agent attached to `attached_phone_number` right now.
-             *     `bot_id` is the agent the campaign calls with; the two can differ,
-             *     because any of your numbers can call for a campaign. `null` when the
-             *     number has no agent or your key may not read it.
-             * @example 6337
-             */
-            attached_bot_id?: number | null;
-            /** @example completed */
-            status?: string;
-            is_scheduled?: boolean;
-            scheduled_datetime?: string | null;
-            recording_file_name?: string | null;
-            failed_reason?: string | boolean;
-            concurrent_call_limit?: number;
-            total_calls?: number;
-            completed_calls?: number;
-            total_calls_made?: number;
-            total_calls_to_dispatch?: number;
-            total_pending_calls?: number;
-            total_not_reachable_calls?: number;
-            total_call_transfer_count?: number;
-            create_date?: string;
-        };
-        /** @description One contact's result inside a bulk-call campaign. */
-        BulkCallLine: {
-            /** @description Id of this contact row in the campaign. */
-            id?: number;
-            to_number?: string;
-            /**
-             * @description The number this contact was called from. With a rotation pool this
-             *     varies between contacts.
-             */
-            from_number?: string;
-            call_status?: string;
-            interaction_status?: string;
-            failed_reason?: string | null;
-            /** @description `YYYY-MM-DD HH:MM:SS`, UTC. */
-            dispatched_at?: string | null;
-            /** @description The variables submitted with this contact. */
-            custom_variables?: {
-                [key: string]: unknown;
-            };
-            metadata?: {
-                [key: string]: unknown;
-            };
-            retry_attempt?: number;
-            retry_scheduled?: boolean;
-            retry_scheduled_datetime?: string | null;
-            reschedule_requested?: boolean;
-            reschedule_datetime?: string | null;
-            reschedule_status?: string;
-            /**
-             * @description Null until the contact has actually been called, so a queued or
-             *     skipped row has no `call`.
-             */
-            call?: {
-                /**
-                 * @description Fetch the transcript with `GET /calls/logs/{recording_id}`. The
-                 *     transcript is not included here on purpose: they reach 212 KB,
-                 *     which would make a full page tens of megabytes.
-                 */
-                recording_id?: number;
-                time_of_call?: string;
-                duration_seconds?: number;
-                duration_minutes?: number;
-                recording_url?: string;
-                call_status?: string;
-                sentiment_score?: string;
-                /** @description What the agent extracted during this call. */
-                extracted_variables?: {
-                    [key: string]: unknown;
-                };
-                is_voicemail?: boolean;
-                answering_machine_detected?: boolean;
-            } | null;
-        };
-        /** @description One number in a campaign's rotation pool. */
-        BulkCallPoolNumber: {
-            /**
-             * @description This number's id within the pool. Use it to pause or resume the
-             *     number. It is not the `phone_number_id`.
-             */
-            assignment_id?: number;
-            phone_number_id?: number;
-            phone_number?: string;
-            /** @description Rotation order. Lowest dials first. */
-            sequence?: number;
-            /** @description A paused number stays in the pool and is skipped. */
-            is_active?: boolean;
-            /** @description Exactly one number in a pool is dialing at a time. */
-            is_dialing_now?: boolean;
-            /** @description Lifetime calls from this number in this campaign. */
-            calls_dispatched?: number;
-            /**
-             * @description Calls since this number last became active. `fixed_count` rotation
-             *     compares this against `calls_per_number`, so this is the one to
-             *     watch for the next rotation.
-             */
-            calls_this_cycle?: number;
-            /** @description Null until enough calls have been placed to score it. */
-            health_score?: number | null;
-        };
-        /** @description A bulk-call campaign with configuration, execution stats, and the active number pool. */
-        BulkCallDetail: {
-            /** @description Only with `include_history=true`. The campaign's activity, newest first. */
-            history?: {
-                activity_type?: string;
-                description?: string;
-                user_name?: string;
-                initiated_by?: string;
-                created_at?: string;
-                total_calls?: number;
-                completed_calls?: number;
-                failed_calls?: number;
-            }[];
-            /** @description Campaign ID. */
-            id?: number;
-            /** @description Campaign name. */
-            name?: string;
-            /** @description Campaign type. Typically `ai_agent` for agent-driven campaigns. */
-            campaign_type?: string;
-            /** @description ID of the user who owns the campaign. */
-            user_id?: number;
-            /** @description Display name of the owning user. */
-            user_name?: string;
-            /** @description ID of the agent that handles calls for this campaign. */
-            bot_id?: number;
-            /** @description Name of the agent. */
-            bot_name?: string;
-            /** @description Outbound number used for the campaign (E.164 format). */
-            twilio_number?: string;
-            /** @description Current campaign status (e.g. `draft`, `scheduled`, `in_progress`, `paused`, `completed`, `cancelled`). */
-            status?: string;
-            /** @description True when the campaign is scheduled to start at a future time. */
-            is_scheduled?: boolean;
-            /** @description True for dynamic campaigns that source contacts via webhook. */
-            is_dynamic?: boolean;
-            /** @description Scheduled start time, formatted in the campaign timezone. Null when not scheduled. */
-            scheduled_datetime?: string | null;
-            /** @description IANA timezone the campaign was scheduled in. */
-            timezone?: string;
-            /** @description ID of the uploaded contact list file, if any. */
-            recording_file_id?: number | null;
-            /** @description Filename of the uploaded contact list, if any. */
-            recording_file_name?: string | null;
-            /** @description Reason the campaign failed to start, or `false` when there is none. */
-            failed_reason?: string | boolean;
-            /** @description Why a paused campaign is paused: `human` (a person paused it), `balance` (the account ran out of balance), or `no_number` (every number it called from was released). Null unless the campaign is paused. */
-            pause_reason?: ("human" | "balance" | "no_number") | null;
-            /** @description Whether failed calls are automatically retried. */
-            auto_retry?: boolean;
-            /**
-             * @deprecated
-             * @description Deprecated: `immediately`, `next_day` or `scheduled_time`. It may not match what the campaign does; read `retry_steps`.
-             */
-            auto_retry_schedule?: string;
-            /**
-             * @deprecated
-             * @description Deprecated: days, with `scheduled_time`. It may not match what the campaign does; read `retry_steps`.
-             */
-            retry_schedule_days?: number;
-            /**
-             * @deprecated
-             * @description Deprecated: hours, with `scheduled_time`. It may not match what the campaign does; read `retry_steps`.
-             */
-            retry_schedule_hours?: number;
-            /** @description Total retries already performed. */
-            retry_count?: number;
-            /** @description Maximum retries allowed per contact. With `retry_steps`, this is the number of steps. */
-            retry_limit?: number;
-            /**
-             * @description The campaign's retry schedule: one delay per retry, in order. Retry
-             *     1 waits for the first step, retry 2 for the second, and so on.
-             *     Empty when the campaign has no retry schedule.
-             */
-            retry_steps?: {
-                /** @description How long to wait, in `unit`. `0` retries right away. */
-                delay?: number;
-                /** @enum {string} */
-                unit?: "minutes" | "hours" | "days";
-                /**
-                 * @description Time of day, `HH:MM` in `daily_stop_timezone` (the
-                 *     campaign's `timezone` when `enable_daily_hard_stop` is
-                 *     off), on a `days` step only. Absent when the step has no
-                 *     time.
-                 */
-                at?: string;
-            }[];
-            /** @description Whether contacts can request a reschedule mid-call. */
-            enabled_reschedule_call?: boolean;
-            /** @description Maximum number of calls running in parallel. */
-            concurrent_call_limit?: number;
-            /** @description Whether the campaign pauses each day at `daily_stop_time`. */
-            enable_daily_hard_stop?: boolean;
-            /** @description Daily hard-stop time as a float-of-day (e.g. 18.5 = 18:30). */
-            daily_stop_time?: number;
-            /** @description Daily hard-stop time formatted as `HH:MM`. */
-            daily_stop_time_formatted?: string;
-            /** @description IANA timezone for the daily hard-stop. */
-            daily_stop_timezone?: string;
-            /** @description Whether the campaign auto-resumes each day at `daily_start_time`. */
-            enable_daily_auto_start?: boolean;
-            /** @description Daily auto-start time as a float-of-day. */
-            daily_start_time?: number;
-            /** @description Daily auto-start time formatted as `HH:MM`. */
-            daily_start_time_formatted?: string;
-            /** @description IANA timezone for the daily auto-start. */
-            daily_start_timezone?: string;
-            /** @description Weekdays the campaign may call on. Every day unless you chose fewer. */
-            working_days?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday")[];
-            /** @description Custom variables exposed to the agent for each contact. */
-            variable_config?: {
-                /** @description Variable ID. */
-                id?: number;
-                /** @description Variable name as referenced in the agent prompt. */
-                variable_name?: string;
-                /** @description Variable data type (e.g. `text`, `number`, `enum`). */
-                variable_type?: string;
-                /** @description Allowed values when `variable_type` is `enum`; `false` otherwise. */
-                enum_values?: string[] | boolean;
-            }[];
-            /** @description How outbound numbers rotate across the pool: `none`, `fixed_count`, `cpr_threshold`, or `both`. */
-            rotation_strategy?: string;
-            /** @description Calls placed on a single number before rotating. */
-            calls_per_number?: number;
-            /** @description Health-score threshold below which a number is skipped during rotation. */
-            rotation_health_threshold?: number;
-            /** @description Fallback behavior when no healthy number is available: `pause` or `continue_best`. */
-            rotation_fallback?: string;
-            /** @description Whether a repeat call to the same person goes out from a different pool number than the one that called them last. */
-            call_back_from_different_number?: boolean;
-            /** @description Whether contacts whose number the carrier called invalid in the last 14 days are skipped. */
-            skip_known_invalid_numbers?: boolean;
-            /**
-             * @description Which connected calls with no conversation are also retried. `off` retries none.
-             * @enum {string}
-             */
-            retry_unanswered?: "off" | "no_reply" | "no_reply_or_short" | "model";
-            /** @description Under `no_reply_or_short`, a call this long or shorter (in seconds) counts as unanswered. */
-            retry_unanswered_max_seconds?: number;
-            /** @description ID of the number assignment currently dispatching calls. Null when idle. */
-            current_number_assignment_id?: number | null;
-            /** @description Number of phone numbers configured in the rotation pool. */
-            number_pool_size?: number;
-            /** @description Phone numbers available for outbound rotation. */
-            number_pool?: {
-                /** @description Pool assignment ID. */
-                id?: number;
-                /** @description Underlying phone-number record ID. */
-                phone_number_id?: number;
-                /** @description The phone number in E.164 format. */
-                phone_number?: string;
-                /** @description Display label for the number. */
-                phone_number_name?: string;
-                /** @description Position of the number in the rotation order. */
-                sequence?: number;
-                /** @description Whether the number is currently eligible for dispatch. */
-                is_active?: boolean;
-                /** @description Calls dispatched on this number in this campaign. */
-                calls_dispatched?: number;
-                /** @description Calls answered on this number in this campaign. */
-                calls_picked_up?: number;
-                /** @description Rolling call-pickup rate. Null until enough calls have been dispatched. */
-                rolling_cpr?: number | null;
-                /** @description Computed health score for the number. Null when not yet computed. */
-                health_score?: number | null;
-            }[];
-            /** @description Total contacts in the campaign. */
-            total_calls?: number;
-            /** @description Contacts still eligible for dispatch (excludes skipped). */
-            total_calls_to_dispatch?: number;
-            /** @description Calls dispatched so far (excludes pending, in-progress, skipped, retry-scheduled). */
-            total_calls_made?: number;
-            /** @description Calls that finished (any non-pending, non-skipped status). */
-            completed_calls?: number;
-            /** @description Calls in `Pending` or `In Progress` state. */
-            pending_calls?: number;
-            /** @description Calls that ended with status `Failed`. */
-            failed_calls?: number;
-            /** @description Calls explicitly skipped (e.g. duplicates, opt-outs). */
-            skipped_calls?: number;
-            /** @description Calls flagged as `No/Low Interaction`. */
-            low_interaction_calls?: number;
-            /** @description Same as `low_interaction_calls`. Kept for backward compatibility. */
-            no_low_interaction_calls?: number;
-            /** @description Pending plus in-progress count. */
-            total_pending_calls?: number;
-            /** @description Calls that ended with `failed`, `no-answer`, or `busy`. */
-            total_not_reachable_calls?: number;
-            /** @description Skipped count (matches `skipped_calls`). */
-            total_skipped_calls?: number;
-            /** @description Calls that completed with a reschedule request. */
-            total_reschedule_calls?: number;
-            /** @description Calls where the agent transferred to a human. */
-            total_call_transfer_count?: number;
-            /** @description Total campaign cost in the user's currency. */
-            total_call_cost?: number;
-            /** @description Voice-AI portion of the cost. */
-            total_voiceai_cost?: number;
-            /** @description Telephony portion of the cost. */
-            total_telephony_cost?: number;
-            /** @description Sum of call durations in seconds. */
-            total_duration_seconds?: number;
-            /** @description Average call duration across picked-up calls. */
-            avg_duration_seconds?: number;
-            /** @description Inbound calls received during the campaign window. */
-            incoming_calls?: number;
-            /** @description Total contact rows in the campaign list. */
-            total_lines?: number;
-            /** @description Calls that were answered (completed or completed-with-reschedule). */
-            calls_picked_up?: number;
-            /** @description Map of per-status counts. Keys are call statuses (e.g. `completed`, `Pending`, `no-answer`, `busy`, `Failed`, `Skipped`); values are integer counts. */
-            call_status_counts?: {
-                [key: string]: number;
-            };
-            /** @description Campaign creation timestamp in the user's timezone. */
-            create_date?: string;
-            /** @description Last update timestamp in the user's timezone. */
-            write_date?: string;
-        };
-        /** @description A file uploaded to the knowledge base. */
-        KnowledgeBaseFile: {
-            /** @example 17686 */
-            id?: number;
-            /** @example customer_call.mp3 */
-            name?: string;
-            /** @example customer_call.mp3 */
-            original_filename?: string;
-            /** @description Size in bytes. */
-            file_size?: number;
-            /** @example audio/mpeg */
-            mime_type?: string;
-            /**
-             * Format: uri
-             * @description `false` when no download link could be signed.
-             */
-            download_url?: string | boolean;
-            /** @example uploaded */
-            upload_status?: string;
-            /** @example 04/11/2026 16:24:00 */
-            upload_date?: string;
-            user_name?: string;
-            user_id?: number;
-            organization_id?: number;
-        };
-        /** @description A phone number on the account. */
-        PhoneNumber: {
-            /** @example 3360 */
-            id?: number;
-            /**
-             * @description What the number serves. `voice` for calls, `whatsapp` when WhatsApp is connected to it.
-             * @example [
-             *       "voice",
-             *       "whatsapp"
-             *     ]
-             */
-            channels?: ("voice" | "whatsapp")[];
-            name?: string;
-            user_id?: number;
-            user_name?: string;
-            /** @example +15551234567 */
-            phone_number?: string;
-            /**
-             * @description ID of the inbound agent: it answers calls to this number, and SMS
-             *     and WhatsApp replies use it too. `false` if none.
-             */
-            active_bot_id?: number | boolean;
-            /**
-             * @description ID of the outbound agent: the agent a bulk call from this number runs
-             *     when it names no `bot_id`. `false` if none, in which case such a bulk
-             *     call uses the inbound agent (`active_bot_id`).
-             */
-            outbound_bot_id?: number | boolean;
-            /** @description Name of the inbound agent. `null` when none is attached, or when the agent belongs to another account. */
-            active_bot_name?: string | null;
-            /** @description Whether a number bought from us renews automatically at `expiry_date`. `null` for a number you imported. */
-            auto_renew?: boolean | null;
-            /** @description Status of the number owner's KYC (identity check) with the number's carrier, such as `not_started`, `pending` or `completed`. Values differ by carrier. `null` for an imported number, a carrier with no KYC check, or when the API key's user is not the number's owner. */
-            kyc_status?: string | null;
-            /** @example 05/01/2026 11:04:56 */
-            purchase_date?: string;
-            expiry_date?: string | boolean;
-            location?: string;
-            /**
-             * @description How this number is connected. Not a fixed list: the set grows as
-             *     providers are added, so treat the value as a label rather than
-             *     validating against specific values.
-             */
-            number_provider?: string;
-            /**
-             * @description Name of the carrier, as the number shop shows it. `null` for a number you connected from your own provider.
-             * @example Carrier 1
-             */
-            carrier_label?: string | null;
-            number_source?: string;
-            is_manually_imported?: boolean;
-            can_message?: boolean;
-            call_sid?: string | boolean;
-            session_start_time?: string | null;
-            telephony_did_id?: number | null;
-            health_score?: number | null;
-            health_score_computed_at?: string | null;
-            health_score_details?: Record<string, never> | null;
-            sip_host?: string | boolean;
-            sip_port?: string | boolean;
-            sip_username?: string | boolean;
-            sip_trunk_name?: string | boolean;
-            sip_id?: string | boolean;
-            exotel_phone_number?: string | boolean;
-            exotel_subdomain?: string | boolean;
-            exotel_account_sid?: string | boolean;
-            exotel_app_id?: string | boolean;
-            is_phone_wa?: boolean;
-            is_cloud_wa?: boolean;
-            wa_wbaid?: string | boolean;
-            wa_app_id?: string | boolean;
-            wa_business_id?: string | boolean;
-        };
-        PhoneNumberProvider: {
-            /** @description Send this as `provider` in the import, and as the name of the object that holds the fields. */
-            provider?: string;
-            name?: string;
-            description?: string;
-            /** @description False when the provider needs SIP trunking and your account doesn't have it. */
-            available?: boolean;
-            /** @description What to do in the provider's own panel before the import. Empty when there is nothing to set up. */
-            setup_steps?: string[];
-            guide_url?: string;
-            fields?: {
-                name?: string;
-                /** @enum {string} */
-                type?: "string" | "integer" | "boolean";
-                required?: boolean;
-                /** @description True for a password or token. Don't show it or log it. */
-                secret?: boolean;
-                description?: string;
-                example?: string;
-                default?: string | number | boolean;
-                /** @description The only values accepted, when there is a fixed list. */
-                options?: string[];
-            }[];
-        };
-        Provider: {
-            id?: number;
-            name?: string;
-            /** @description Brand of the underlying service (e.g. `openai` for LLMs). `false` when not set. */
-            provider_name?: string | boolean;
-            is_premium?: boolean;
-            /** @enum {string} */
-            service_type?: "LLM" | "STT" | "TTS";
-            is_active?: boolean;
-        };
-        Voice: {
-            id?: number | null;
-            name?: string;
-            display_name?: string;
-            service?: string;
-            /** Format: uri */
-            sample_url?: string;
-            tags?: string[];
-            /** @description Origin marker (e.g. `external` for community voices). */
-            source?: string;
-            /** @description Identifier on the upstream provider. */
-            external_id?: string;
-            description?: string;
-            /** @description The voice's gender, such as `female` or `male`, or null when not set. */
-            gender?: string | null;
-            /** @description Languages this voice is recommended for, by display name. Empty for a voice that is not featured. */
-            featured_languages?: string[];
-        };
-        /** @description A single voice's metadata. */
-        VoiceDetail: {
-            id?: number | null;
-            name?: string;
-            display_name?: string;
-            service?: string;
-            /** Format: uri */
-            sample_url?: string;
-        };
-        /** @description A test simulation for an agent. */
-        Simulation: {
-            /** @example 772 */
-            id?: number;
-            name?: string;
-            /** @description The agent under test. */
-            bot_id?: {
-                id?: number;
-                name?: string;
-            };
-            /** @enum {string} */
-            status?: "Draft" | "Pending" | "In Progress" | "Calculating Summary" | "Completed" | "Stopped";
-            number_of_call_to_make?: number;
-            concurrent_call_count?: number;
-            max_call_duration_in_minutes?: number;
-            /** @description Scenario records attached to this simulation. */
-            scenarios_ids?: {
-                [key: string]: unknown;
-            }[];
-            what_went_wrong?: string | boolean;
-            suggestions_for_improvement?: string | boolean;
-            prompt_suggestion?: string | boolean;
-            is_auto_prompt_suggestions_applied?: boolean;
-            how_many_scenario_to_generate?: number;
-            summary?: string | boolean;
-            analyticsData?: {
-                Positive?: number;
-                Negative?: number;
-                Neutral?: number;
-            };
-            total_simulation_remaining_records?: number;
-            total_simulation_in_progress_records?: number;
-            total_simulation_finished_records?: number;
-            total_records?: number;
-            /**
-             * @description Single-element array containing the progress percentage (0-100). Quirky shape preserved for backwards compatibility.
-             * @example [
-             *       0
-             *     ]
-             */
-            progress?: number[];
-            simulation_call_recording?: {
-                [key: string]: unknown;
-            }[];
-            can_stop?: boolean;
-            active_calls_count?: number;
-            /** @example 05/06/2026 13:31:54 */
-            create_date?: string;
-        };
-        /**
-         * @description One connected integration. Besides the fields below, each type adds
-         *     its own settings, for example `slack_channels` for Slack or
-         *     `google_sheets_email` for Google Sheets.
-         */
-        Integration: {
-            /** @description Use it as `integration_id` in a post-call action. */
-            id?: number;
-            name?: string;
-            /**
-             * @description The kind of integration.
-             * @example google_sheets
-             */
-            integration_type?: string;
-            user_id?: number;
-            user_name?: string;
-            organization_id?: number;
-            organization_name?: string;
-        } & {
-            [key: string]: unknown;
-        };
-        IntegrationCreated: {
-            success?: boolean;
-            message?: string;
-            /** @description Use it as `integration_id` to attach the integration to an agent. */
-            integration_id?: number;
-            /** @description The new integration. Stored credentials read `********`. */
-            integration?: components["schemas"]["Integration"];
-        };
-        IntegrationChanged: {
-            success?: boolean;
-            message?: string;
-        };
-        /**
-         * @description False for an agent that has never been published: the change is live
-         *     on the next call. True when the agent is published: changes go to the
-         *     draft, so they reach live calls only after you publish the agent in
-         *     the dashboard.
-         */
-        AppliesAfterPublish: boolean;
-        PostCallActionError: {
-            /** @description Machine-readable error code. */
-            error?: string;
-            /** @description What was wrong with the request. */
-            error_description?: string;
-        };
-        /** @description One post-call action on an agent, with the fields of its type. */
-        PostCallAction: {
-            /**
-             * @description The action's id. Saving post-call changes in the dashboard, or
-             *     restoring a version, gives every action a new id. To find an
-             *     action you added, list the actions and match its target (`url`,
-             *     `recipients` or `integration_id`) instead of keeping the id.
-             */
-            id?: number;
-            /** @enum {string} */
-            type?: "email" | "webhook" | "omni_crm" | "cloud_whatsapp" | "workflow" | "google_sheets" | "slack" | "salesforce" | "hubspot" | "zoho_bigin";
-            recipients?: string[];
-            url?: string;
-            phone_number_id?: number | null;
-            template_id?: number | null;
-            template_variables?: Record<string, never>[] | null;
-            templates?: Record<string, never>[] | null;
-            workflow_id?: number | null;
-            /** @description The connected account the action delivers through. */
-            integration_id?: number | null;
-            spreadsheet_id?: string | null;
-            spreadsheet_name?: string | null;
-            worksheet_name?: string | null;
-            channel_id?: string | null;
-            channel_name?: string | null;
-            object_name?: string | null;
-            create_call_log?: boolean;
-            update_contact?: boolean;
-            create_contact?: boolean;
-            action?: string | null;
-            match_field?: string | null;
-            log_call?: boolean;
-            add_note?: boolean;
-            include?: string[];
-            extracted_variables?: components["schemas"]["ExtractedVariable"][];
-            trigger_call_statuses?: string[];
-        };
-        /** @description A post-call action sent with a call that was dropped, and why. */
-        PostCallActionIgnored: {
-            /**
-             * @description The channel the item belonged to (`email`, `webhook`, or the unsupported name you sent). `null` when the whole key was ignored.
-             * @example webhook
-             */
-            channel?: string | null;
-            /**
-             * @description Why the item was dropped. `invalid_directive` means
-             *     `__post_call_actions` was not an object with `email` and/or
-             *     `webhook` (a string, list, number, null or empty object); its
-             *     `channel` is `null` and the agent's own post-call actions run.
-             * @example invalid_url
-             * @enum {string}
-             */
-            code?: "invalid_url" | "disabled" | "no_recipients" | "unsupported_channel" | "duplicate_variable" | "unsupported_route" | "invalid_directive";
-            /** @example Webhook URL must point to an address reachable from the internet. Local and private network addresses cannot receive your call data. If you are testing locally, use a tunnel URL instead. */
-            message?: string;
-        };
-        /**
-         * @description Your organization's wallet: what is left, what it buys, and the
-         *     limits around it. Every money figure marked USD is USD, because
-         *     that is the currency the balance and all platform rates are held
-         *     in.
-         */
-        AccountBalance: {
-            /** @description Always `true` on a `200`. */
-            success?: boolean;
-            organization?: {
-                /** @example 14 */
-                id?: number;
-                /** @example Demo Organization */
-                name?: string;
-            };
-            balance?: {
-                /**
-                 * @description Remaining balance in USD. Can be negative when an account has
-                 *     been drawn past zero.
-                 * @example 42.5137
-                 */
-                amount?: number;
-                /**
-                 * @description Always `USD`. The balance and every platform rate are held in USD.
-                 * @example USD
-                 */
-                currency?: string;
-            };
-            /**
-             * @description How many minutes of conversation the balance buys **at
-             *     `rates_per_minute_usd`**. An estimate at today's rate; rates can
-             *     change.
-             *
-             *     It counts the voice-AI rate only. The rate used is the highest
-             *     your calls can bill at, so for web calls the real figure is this
-             *     or better. Phone calls also pay telephony out of the same balance,
-             *     so for phone calls the real figure is lower.
-             *
-             *     `null` means no rate is set for your organization, so no honest
-             *     estimate exists. Treat it as unknown rather than as zero or
-             *     unlimited. `0` means the balance buys nothing, which is also the
-             *     answer when the balance is negative.
-             * @example 212.6
-             */
-            estimated_minutes_remaining?: number | null;
-            /**
-             * @description A single rate, not a basic/premium pair: the highest voice-AI rate
-             *     per minute your calls can bill at, in USD. A call bills at your
-             *     premium rate whenever the agent uses a premium model for its
-             *     language, speech-to-text or text-to-speech, which varies per
-             *     agent. Reporting the higher of the two means
-             *     `estimated_minutes_remaining` never overstates your voice-AI
-             *     minutes. Telephony is not included.
-             * @example 0.2
-             */
-            rates_per_minute_usd?: number;
-            /**
-             * @description Present only when your account has a negotiated telephony rate.
-             *     When it is absent, telephony is billed at the live carrier rate for
-             *     the destination, which varies by country and is not one number.
-             *     It is the rate your account is billed, including your reseller's
-             *     markup if you are a reseller's client.
-             * @example 0.0053
-             */
-            outbound_telephony_per_minute_usd?: number;
-            /**
-             * @description The inbound telephony rate your account is billed per minute, in
-             *     USD, including your reseller's markup if you are a reseller's
-             *     client. Omitted when your account is billed each number's own rate.
-             * @example 0.0053
-             */
-            inbound_telephony_per_minute_usd?: number;
-            plan?: {
-                /** @example 3 */
-                id?: number | null;
-                /** @example Growth */
-                name?: string | null;
-                /**
-                 * @example Monthly
-                 * @enum {string|null}
-                 */
-                billing_interval?: "Monthly" | "Yearly" | "One Time" | null;
-                /**
-                 * @description Whether the account still has usage-based billing from an earlier plan. New plans don't include it.
-                 * @example false
-                 */
-                is_usage_based?: boolean;
-                /**
-                 * @description Gateway subscription state, or `null` when the organization has no subscription.
-                 * @example active
-                 */
-                subscription_status?: string | null;
-                /**
-                 * Format: date-time
-                 * @description Start of the next billing period, ISO 8601 UTC. Present only
-                 *     while the subscription is `active`; `null` on a canceled or
-                 *     past-due subscription, where the period end is not a renewal.
-                 * @example 2026-10-15T09:31:00.000Z
-                 */
-                renews_at?: string | null;
-            };
-            /**
-             * @description Simultaneous calls. `available` is your real headroom: where a
-             *     further ceiling applies to your account, it is already accounted
-             *     for, so you never need to combine this with anything else.
-             */
-            concurrency?: {
-                /** @example 10 */
-                limit?: number;
-                /** @example 2 */
-                in_use?: number;
-                /**
-                 * @description Never negative.
-                 * @example 8
-                 */
-                available?: number;
-            };
-            /** @description Whether a low balance will top itself up. Never includes the saved instrument. */
-            auto_recharge?: {
-                /** @example true */
-                enabled?: boolean;
-                /**
-                 * @description A recharge triggers when the balance drops below this, in USD.
-                 * @example 5
-                 */
-                threshold_usd?: number;
-                /**
-                 * @description Headroom above the threshold, in USD. A recharge restores the
-                 *     balance to `threshold_usd + amount_usd`, so each charge is that
-                 *     target minus the balance at the time, not a fixed amount.
-                 * @example 20
-                 */
-                amount_usd?: number;
-            };
-        };
-        /**
-         * @description The error envelope for every WhatsApp route. Some errors add keys:
-         *     `fields` (the template parameters a send still needs), `ref` (a
-         *     500's support reference) and `failed` (on `import_failed`).
-         */
-        WhatsappError: {
-            /** @description Machine-readable category, such as `invalid_request`. */
-            error?: string;
-            /** @description Human-readable explanation. */
-            error_description?: string;
-            /** @description Stable, specific reason, such as `window_closed`. */
-            code?: string;
-            /** @description Correlates this response with the server log. Also sent as the `X-Request-Id` header. */
-            request_id?: string;
-            /** @description On a template send missing parameters (`missing_fields`), the field keys you still need. */
-            fields?: string[];
-            /** @description On a `500`, the reference to quote to support. */
-            ref?: string;
-            /** @description On `import_failed`, each number and why it could not be connected. */
-            failed?: components["schemas"]["WhatsappImportFailure"][];
-        };
-        WhatsappNumber: {
-            /** @example 412 */
-            id?: number;
-            /** @example +15551234567 */
-            phone_number?: string;
-            /**
-             * @description Who carries the number. `meta` is the WhatsApp Cloud API.
-             * @enum {string}
-             */
-            provider?: "meta" | "twilio" | "sensibot" | "interakt";
-            /** @description The label you gave the number. */
-            name?: string | null;
-            /**
-             * @description `active` can send. `restricted` is limited by WhatsApp.
-             *     `disconnected` is missing its credentials, so it cannot send.
-             * @enum {string}
-             */
-            status?: "active" | "restricted" | "disconnected";
-            /** @description WhatsApp's own restriction on the account, when there is one. */
-            account_restriction?: string | null;
-            /** @description The agent that answers this number, when one is attached. */
-            agent_id?: number | null;
-            /** @description WhatsApp's quality rating. Meta numbers only. */
-            quality_rating?: string | null;
-            /** @description How many customers you can start chats with in 24 hours. Meta numbers only. */
-            messaging_limit?: string | null;
-            capabilities?: components["schemas"]["WhatsappNumberCapabilities"];
-        };
-        WhatsappNumberSettings: {
-            id?: number;
-            name?: string | null;
-            /** @description Whether the agent answers customers' messages. */
-            agent_replies?: boolean;
-            /** @description The workflow that takes customers' media on this number. */
-            inbound_workflow?: {
-                workflow_id?: number;
-                name?: string;
-                published?: boolean;
-            } | null;
-            touches?: {
-                /** @description Whether this number's provider can use touches. */
-                supported?: boolean;
-                typing?: boolean;
-                quote?: boolean;
-                react?: boolean;
-                buttons?: boolean;
-                /** @description Present only where voice replies are offered. */
-                voice?: boolean;
-                /** @description Which touches this number can turn on. */
-                available?: {
-                    [key: string]: boolean;
-                };
-                /** @description The voice note rate, where voice replies are offered. */
-                voice_billing?: {
-                    [key: string]: unknown;
-                };
-            };
-            automation?: components["schemas"]["WhatsappAutomation"] | null;
-        };
-        WhatsappNumberInsights: {
-            period?: {
-                days?: number;
-                /** Format: date-time */
-                start?: string;
-                /** Format: date-time */
-                end?: string;
-                tz?: string;
-            };
-            /** @description Whether the provider reports delivery and read receipts. */
-            reported?: boolean;
-            summary?: components["schemas"]["WhatsappInsightsSummary"];
-            previous?: components["schemas"]["WhatsappInsightsSummary"];
-            series?: {
-                /** Format: date */
-                day?: string;
-                received?: number;
-                sent?: number;
-                read_rate?: number | null;
-            }[];
-            /** @description Failures by reason, worst first, plus `quality_low` when Meta rates the number yellow or red. */
-            attention?: {
-                code?: string;
-                count?: number;
-            }[];
-            details?: {
-                agent?: {
-                    answered?: number;
-                    by_person?: number;
-                    takeovers?: number;
-                    skipped_human?: number;
-                    voice_notes?: number;
-                    reply_time_median_s?: number | null;
-                };
-                delivery?: {
-                    time_to_read_median_s?: number | null;
-                };
-                spend?: {
-                    total?: number;
-                    per_conversation?: number | null;
-                } | null;
-                templates?: {
-                    id?: number;
-                    name?: string;
-                    sent?: number;
-                    read?: number | null;
-                    replied?: number;
-                }[];
-            };
-            health?: {
-                quality_rating?: string | null;
-                /** Format: date-time */
-                since?: string;
-                messaging_limit?: string | null;
-            } | null;
-        };
-        WhatsappInsightsSummary: {
-            conversations?: number;
-            received?: number;
-            sent?: number;
-            reply_rate?: number | null;
-            delivered_rate?: number | null;
-            read_rate?: number | null;
-            failed_rate?: number | null;
-        };
-        AgentPublishedState: {
-            is_published?: boolean;
-            published_version_id?: number | null;
-            /** @description The version callers hear. Null when every edit is live. */
-            published_version_number?: number | null;
-            has_unpublished_changes?: boolean;
-            current_version_id?: number | null;
-            /** @description The saved version the current setup matches, if any. */
-            current_version_number?: number | null;
-        };
-        MemoryCaller: {
-            id?: number;
-            number?: string | null;
-            email?: string | null;
-            first_seen_at?: string;
-            last_merged_at?: string | null;
-            identity_conflict?: boolean;
-            memories?: {
-                id?: number;
-                pool_id?: number;
-                pool_name?: string;
-                version?: number;
-                last_merged_at?: string | null;
-            }[];
-        };
-        WhatsappImportFailure: {
-            phone_number_id?: string;
-            /** @example This WhatsApp number is already connected to another account. Disconnect it there first, then import it again. Contact support if you cannot access that account. */
-            message?: string;
-        };
-        WhatsappPreviewNumber: {
-            /** @description Meta's id for the number. Pass it in `phone_number_ids`. */
-            phone_number_id?: string;
-            /** @example +1 555-123-4567 */
-            display_phone_number?: string;
-            /** @description The display name on WhatsApp. */
-            name?: string | null;
-            /** @description Meta's connection status, such as `CONNECTED` or `PENDING`. */
-            status?: string | null;
-            /** @description `AVAILABLE`, `LIMITED` or `BLOCKED`. */
-            can_send_message?: string | null;
-            quality_rating?: string | null;
-            name_status?: string | null;
-            code_verification_status?: string | null;
-            platform_type?: string | null;
-            is_on_biz_app?: boolean | null;
-            /** @description The number is on the WhatsApp Business app, not the Cloud API. Its sends fail until it moves. */
-            needs_migration?: boolean;
-            /** @description The number is verified but not registered with the Cloud API. Its sends fail until it is. */
-            needs_registration?: boolean;
-            /** @description A short reason when the number is not ready, otherwise empty. */
-            reason?: string;
-            /** @description Already connected to your account. Connecting again updates it. */
-            already_imported?: boolean;
-            /** @description Connected to another account, so connecting it is refused. */
-            connected_elsewhere?: boolean;
-        };
-        /** @description What this number can send, and how its delivery status is learned. */
-        WhatsappNumberCapabilities: {
-            /** @description The message types this number can send. Always includes `text`. */
-            types?: ("text" | "template" | "image" | "document")[];
-            /** @description Supports quoted replies, read receipts, typing and reactions. */
-            reply_to?: boolean;
-            /** @description Free-form sends are refused outside the 24-hour window. True on WhatsApp Cloud numbers. */
-            window_enforced?: boolean;
-            /**
-             * @description How sent status is learned. `push` is a webhook, `polled` is a periodic read, `none` is not at all.
-             * @enum {string}
-             */
-            delivery_status?: "push" | "polled" | "none";
-            /** @description Templates can be pulled from the provider with `syncWhatsappTemplates`. */
-            template_sync?: boolean;
-            /** @description Templates can be created with `createWhatsappTemplate` and deleted with `deleteWhatsappTemplate`. Direct Meta numbers only. */
-            template_create?: boolean;
-        };
-        WhatsappTemplate: {
-            id?: number;
-            name?: string;
-            /** @description Language code as WhatsApp returns it. */
-            language?: string | null;
-            /** @enum {string|null} */
-            category?: "UTILITY" | "MARKETING" | "AUTHENTICATION" | null;
-            /**
-             * @description Review status as the provider returns it, lower-cased. A send
-             *     accepts only `approved`.
-             */
-            status?: string | null;
-            /** @description Why WhatsApp rejected it, when it did. */
-            rejected_reason?: string | null;
-            body_preview?: string;
-            /** @description The template's header, or null when it has none. */
-            header?: {
-                /** @description Header format, such as `TEXT`, `IMAGE`, `VIDEO` or `DOCUMENT`. */
-                type?: string;
-                /** @description A media file is stored on the header. */
-                has_file?: boolean;
-            } | null;
-            /** @description The values you fill in when you send this template. */
-            fields?: components["schemas"]["WhatsappTemplateField"][];
-            buttons?: components["schemas"]["WhatsappTemplateButton"][];
-            /** @description When a sync of this number last pulled this template from the provider. `null` until the number is synced again; editing a template doesn't change it. */
-            synced_at?: string | null;
-        };
-        /** @description One value a send must provide for this template. */
-        WhatsappTemplateField: {
-            /** @description The field name to send under `template.params`. */
-            key?: string;
-            /** @description A human name for the field. */
-            label?: string;
-            /**
-             * @description `text` is a body or text-header value. `url` is a URL button suffix.
-             * @enum {string}
-             */
-            kind?: "text" | "url";
-            required?: boolean;
-            example?: string | null;
-        };
-        /** @description One button on this template. Only the keys the button has are present. */
-        WhatsappTemplateButton: {
-            /** @description Button type, such as `URL`, `QUICK_REPLY` or `PHONE_NUMBER`. */
-            type?: string;
-            text?: string;
-            url?: string;
-            phone_number?: string;
-        };
-        WhatsappConversation: {
-            /**
-             * @description The conversation id, `{number id}-{customer phone digits}`.
-             * @example 412-15551234567
-             */
-            id?: string;
-            phone_number_id?: number;
-            /** @example +15551234567 */
-            customer_phone?: string;
-            /** @description The customer's WhatsApp profile name, when set. */
-            customer_name?: string | null;
-            /** @description The newest message in the conversation. */
-            last_message?: {
-                preview?: string;
-                /** @description The message type, such as `text`, `image` or `template`. */
-                type?: string;
-                /** @enum {string} */
-                sender?: "customer" | "agent" | "person";
-                timestamp?: string;
-                status?: components["schemas"]["WhatsappMessageStatus"];
-            };
-            last_message_at?: string | null;
-            /** @description Customer messages you have not read yet. */
-            unread_count?: number;
-            message_count?: number;
-            ownership?: components["schemas"]["WhatsappOwnership"];
-            /** @description Whether the 24-hour window is open. Null when the number does not enforce it. */
-            window_open?: boolean | null;
-            /** @description When the 24-hour window closes. Null when there is no window. */
-            window_expires_at?: string | null;
-            /** @description A failed outbound message is newer than the last successful one. */
-            has_failed?: boolean;
-            /** @description The customer has opted out of messages from this number. */
-            opted_out?: boolean;
-            /** @description The broadcast this conversation came from, when it did. */
-            campaign?: {
-                id?: number;
-                name?: string;
-            } | null;
-        };
-        /** @description Who is answering this conversation. */
-        WhatsappOwnership: {
-            /**
-             * @description `person` means a human took it over. `agent` means the AI answers.
-             * @enum {string}
-             */
-            owner?: "person" | "agent";
-            paused?: boolean;
-        };
-        /**
-         * @description `received` is an inbound customer message. The rest are outbound, in
-         *     order: `pending`, `sent`, `delivered`, `read`, or `failed`.
-         * @enum {string}
-         */
-        WhatsappMessageStatus: "pending" | "sent" | "delivered" | "read" | "received" | "failed";
-        WhatsappMessage: {
-            id?: number;
-            conversation_id?: string;
-            /** @description The message's id at WhatsApp, when there is one. */
-            wa_message_id?: string | null;
-            /** @enum {string} */
-            sender?: "customer" | "agent" | "person";
-            /**
-             * @description The message type: `text`, `image`, `video`, `audio`, `document`,
-             *     `template`, `reaction`, `interactive`, `location`, `contacts`,
-             *     `call` or `other`.
-             */
-            type?: string;
-            text?: string | null;
-            caption?: string | null;
-            profile_name?: string | null;
-            /** @description The workflow that sent it, when a workflow did. */
-            sent_by_workflow?: string | null;
-            timestamp?: string;
-            status?: components["schemas"]["WhatsappMessageStatus"];
-            /** @description The message this one quotes, when it quotes one. */
-            reply_to?: {
-                wa_message_id?: string;
-                preview?: string | null;
-                /** @enum {string|null} */
-                sender?: "customer" | "agent" | "person" | null;
-            } | null;
-            reactions?: {
-                emoji?: string;
-                /** @enum {string} */
-                sender?: "customer" | "agent" | "person";
-                timestamp?: string;
-            }[];
-            /** @description Media details, when the message carries a file. It holds no download link. */
-            media?: {
-                mime?: string | null;
-                filename?: string | null;
-                size?: number | null;
-                /** @enum {string} */
-                fetch_status?: "done" | "pending" | "failed";
-            } | null;
-            /** @description Voice note details, when the message is one. */
-            voice?: {
-                duration_seconds?: number | null;
-                transcript?: string | null;
-            } | null;
-            location?: {
-                lat?: number | null;
-                lng?: number | null;
-                name?: string | null;
-                address?: string | null;
-                map_url?: string;
-            } | null;
-            contacts?: {
-                name?: string | null;
-                phones?: string[];
-            }[] | null;
-            interactive?: {
-                title?: string | null;
-            } | null;
-            /** @description The template this message sent, when it is a template message. */
-            template?: {
-                id?: number;
-                name?: string;
-            } | null;
-            /** @description Why a send failed, present only when `status` is `failed`. */
-            failure?: {
-                /** @description The provider's failure code, when there is one, such as Meta's `131049` (stored when the failure happened, so it doesn't depend on the reason's wording). */
-                code?: string | null;
-                reason?: string | null;
-                /**
-                 * @description Whether sending the same message again may work. `false` when
-                 *     the message may already have been delivered.
-                 */
-                retryable?: boolean;
-            } | null;
-            /** @description What this send cost, when it has been charged. */
-            charged?: {
-                amount?: number;
-                currency?: string;
-            } | null;
-        };
-        WhatsappMessageDetail: components["schemas"]["WhatsappMessage"] & {
-            /** @description The delivery steps of this message, oldest first. */
-            timeline?: {
-                /** @enum {string} */
-                status?: "received" | "accepted" | "sent" | "delivered" | "read" | "failed";
-                at?: string | null;
-            }[];
-        };
-        /** @description An uploaded file, ready to send by its `media_id`. */
-        WhatsappMediaUpload: {
-            media_id?: string;
-            /** @enum {string} */
-            type?: "image" | "document";
-            mime?: string;
-            filename?: string;
-            size?: number;
-            /** @description When the `media_id` stops working. It lasts 24 hours. */
-            expires_at?: string;
-        };
-        WhatsappTemplateSyncResult: {
-            /** @description How many templates the provider listed. */
-            count?: number | null;
-            /** @description Templates the provider no longer lists but that a campaign still uses, so they were not deleted. */
-            kept?: string[];
-            synced_at?: string;
-        };
-        /** @description Whether calling is on for this number, and whether it can be turned on. */
-        WhatsappCallingSettings: {
-            /** @description Calling is included in your plan and your role. */
-            available?: boolean;
-            /** @enum {string} */
-            status?: "enabled" | "disabled" | "not_set";
-            /** @description Every blocking check passes, so calling can be turned on now. */
-            can_enable?: boolean;
-            checks?: components["schemas"]["WhatsappCallingCheck"][];
-            checked_at?: string;
-        };
-        /** @description One condition for turning calling on. */
-        WhatsappCallingCheck: {
-            /**
-             * @description The check's name, such as `needs_registration`, `replies_off`,
-             *     `no_agent`, `limit_below_2k`, `sip_enabled` or `quality_low`.
-             */
-            code?: string;
-            ok?: boolean;
-            /** @description When true, this check must pass before calling can be turned on. */
-            blocking?: boolean;
-            title?: string;
-            /** @description What to do to make it pass. */
-            fix?: string;
-            doc_url?: string;
-        };
-        WhatsappCallingUpdate: {
-            /** @example Calling turned on. */
-            message?: string;
-            /** @enum {string} */
-            status?: "enabled" | "disabled";
-            checks?: components["schemas"]["WhatsappCallingCheck"][];
-        };
-        WhatsappCampaign: {
-            id?: number;
-            name?: string;
-            /** @enum {string} */
-            status?: "draft" | "scheduled" | "in_progress" | "paused" | "completed" | "failed" | "cancelled";
-            /**
-             * @description Why it paused, or null. Only `human` waits for you; the rest resume on their own.
-             * @enum {string|null}
-             */
-            pause_reason?: "human" | "balance" | "channel_down" | "monthly_limit" | null;
-            /** @enum {string} */
-            campaign_mode?: "broadcast" | "broadcast_reply";
-            /** @enum {string} */
-            send_mode?: "review" | "on_arrival";
-            /** @enum {string} */
-            data_source?: "csv" | "webhook";
-            is_dynamic?: boolean;
-            phone_number_id?: number;
-            template?: {
-                id?: number;
-                name?: string;
-            } | null;
-            /** @description The agent that answers replies, when one is attached. */
-            agent_id?: number | null;
-            /** @description Template field to contact field or static text. */
-            variable_mapping?: {
-                [key: string]: unknown;
-            };
-            counts?: {
-                total?: number;
-                sent?: number;
-                delivered?: number;
-                read?: number;
-                replied?: number;
-                failed?: number;
-                skipped?: number;
-                opted_out?: number;
-            };
-            /** @description This number reports delivery and read receipts, so the rates are real. */
-            receipts_reported?: boolean;
-            /** @description Delivered as a percentage of sent. Null when receipts are not reported. */
-            delivery_rate?: number | null;
-            /** @description Read as a percentage of delivered. Null when receipts are not reported. */
-            read_rate?: number | null;
-            /** @description Replied as a percentage of sent. */
-            reply_rate?: number;
-            /** @description What the campaign cost so far. Null without billing access. */
-            spend?: {
-                amount?: number;
-                /** @example USD */
-                currency?: string;
-            } | null;
-            created_at?: string | null;
-        };
-        /** @description Added to `getWhatsappCampaign` only. */
-        WhatsappCampaignAnalytics: {
-            pending?: number;
-            /** @description Failed contacts, grouped by reason, biggest group first. */
-            failures?: {
-                /**
-                 * @description The failure reason, such as `window_closed`, `undeliverable`,
-                 *     `rate_limited`, `provider_rejected`, `opted_out`,
-                 *     `session_down`, `our_validation` or `missing_value`.
-                 */
-                category?: string;
-                count?: number;
-            }[];
-            /** @description The same figures split by `csv` and `webhook`. A source with no contacts is absent. */
-            by_source?: {
-                [key: string]: {
-                    total?: number;
-                    pending?: number;
-                    sent?: number;
-                    delivered?: number;
-                    read?: number;
-                    replied?: number;
-                    failed?: number;
-                    skipped?: number;
-                    opted_out?: number;
-                    delivery_rate?: number | null;
-                    read_rate?: number | null;
-                };
-            };
-        };
-        WhatsappCampaignContact: {
-            id?: number;
-            /** @example +15551234567 */
-            phone_number?: string;
-            name?: string | null;
-            /** @enum {string} */
-            data_source?: "csv" | "webhook";
-            /**
-             * @description A skipped contact has `status` `failed` and a `skipped_reason`.
-             * @enum {string}
-             */
-            status?: "pending" | "sent" | "delivered" | "read" | "replied" | "failed" | "opted_out";
-            /**
-             * @description Set when the contact was skipped because a person owns the conversation.
-             * @enum {string|null}
-             */
-            skipped_reason?: "human_handling" | null;
-            opted_out?: boolean;
-            wa_message_id?: string | null;
-            sent_at?: string | null;
-            delivered_at?: string | null;
-            read_at?: string | null;
-            failure?: {
-                code?: string | null;
-                reason?: string | null;
-            } | null;
-        };
-        /** @description What happened to each contact you sent. */
-        WhatsappContactImportResult: {
-            imported?: number;
-            skipped_invalid?: number;
-            skipped_duplicate?: number;
-            total_submitted?: number;
-            /** @description One entry per contact that was accepted or already existed. */
-            contacts?: {
-                index?: number;
-                contact_id?: number;
-                duplicate?: boolean;
-            }[];
-            /** @description One entry per contact that was skipped. */
-            errors?: {
-                index?: number;
-                error?: string;
-            }[];
-        };
-        WhatsappOptOut: {
-            id?: number;
-            phone_number_id?: number;
-            /** @example +15551234567 */
-            customer?: string;
-            /**
-             * @description How the opt-out happened. `instructed_keyword` and
-             *     `template_stop_button` are the customer's own and only they can
-             *     lift them. `meta_marketing_optout` is a marketing choice made in
-             *     WhatsApp. `manual` is one you added.
-             * @enum {string}
-             */
-            source?: "instructed_keyword" | "template_stop_button" | "meta_marketing_optout" | "manual";
-            active?: boolean;
-            opted_out_at?: string | null;
-            /** @description When a lifted opt-out was lifted. */
-            opted_in_at?: string | null;
-            note?: string | null;
-            /**
-             * @description The id this opt-out had before December 2026, when opt-out ids
-             *     changed. Lifting by it still works; use `id` from now on.
-             */
-            previous_id?: number | null;
         };
         /** @description Agent configuration. */
         AgentConfigInput: {
@@ -7030,6 +4836,644 @@ export interface components {
                 unknown_caller_welcome?: string | null;
             } | null;
         };
+        AgentPublishedState: {
+            is_published?: boolean;
+            published_version_id?: null | number;
+            /** @description The version callers hear. Null when every edit is live. */
+            published_version_number?: null | number;
+            has_unpublished_changes?: boolean;
+            current_version_id?: null | number;
+            /** @description The saved version the current setup matches, if any. */
+            current_version_number?: null | number;
+        };
+        /** @description Present only when part of the request was not saved as sent: a `call_type` other than `Incoming` or `Outgoing`, a block such as `voice` sent as text or a list, or a `context_breakdown` where no section has a `title` or a `body`. Everything else in the request is saved. Fix the named field and send it again. */
+        AgentSaveWarnings: string[];
+        /** @description An agent as returned in the agent list. */
+        AgentSummary: {
+            id?: number;
+            name?: string;
+            bot_type?: string;
+            /** @enum {string} */
+            bot_call_type?: "Incoming" | "Outgoing";
+            user_id?: number;
+            user_name?: string;
+            bot_action_name?: string | boolean;
+            /** @description Display names of the languages the agent supports. */
+            language?: string[];
+            /** @description Display name of the agent's voice. */
+            voice?: string | boolean;
+            voice_provider?: string;
+            voice_external_id?: string;
+            /** @description `false` when not set. */
+            voice_name?: string | boolean;
+            english_voice_accent?: string;
+            llm_service?: string;
+            is_filler_enable?: boolean;
+            filler_after_sec?: number;
+            /** @description `false` when not set. */
+            fillers?: string[] | boolean;
+            llm_straming_enabled?: boolean;
+            allow_to_delete?: boolean;
+            status_of_building_flow?: string;
+            dynamic_variables?: {
+                [key: string]: unknown;
+            }[];
+            flow_data?: {
+                [key: string]: unknown;
+            } | boolean;
+            agent_creation_error?: string;
+            attach_file_ids?: number[];
+            /** @description `false` when not set. */
+            attach_file_access_description?: string | boolean;
+            integration_ids?: number[];
+            integrations?: {
+                [key: string]: unknown;
+            }[];
+            enable_web_search?: boolean;
+            /** @description `false` when not set. */
+            web_search_engine?: string | boolean;
+            post_call_config_ids?: {
+                [key: string]: unknown;
+            }[];
+            is_end_call_enabled?: boolean;
+            end_call_condition?: string;
+            end_call_message?: string;
+            end_call_message_type?: string;
+            end_call_message_prompt?: string;
+            voicemail_enabled?: boolean;
+            screening_detection_enabled?: boolean;
+            background_noice_name?: string | boolean;
+            background_audio_volume?: number;
+            background_noise_enabled?: boolean;
+            initial_ringing_sound_enabled?: boolean;
+            speech_speed?: number;
+            organization_branch_ids?: {
+                [key: string]: unknown;
+            }[];
+            closed_organization_branch_ids?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** @description A saved snapshot of an agent's configuration. */
+        AgentVersion: {
+            id?: number;
+            version_number?: number;
+            /** @description Display name of the version. `Auto-saved` for automatic versions and `Backup before restore` for system versions. */
+            name?: string;
+            note?: string;
+            /**
+             * @description `manual`: a person saved it, or the agent was published. `system`: a backup taken automatically before a restore.
+             * @enum {string}
+             */
+            kind?: "manual" | "system";
+            created_by?: {
+                id?: number;
+                name?: string;
+            };
+            /** Format: date-time */
+            create_date?: string;
+            /** @description At-a-glance counts of what the version contains. */
+            summary?: {
+                llm_service?: string;
+                voice_name?: string;
+                bot_type?: string;
+                languages?: string[];
+                context_sections?: number;
+                transfer_options?: number;
+                post_call_configs?: number;
+                knowledge_files?: number;
+                integrations?: number;
+                flow_nodes?: number;
+            };
+            /** @description What changed in this version compared with the previous one. Included when listing versions. `first` is true for the earliest version, which has nothing before it to compare. */
+            change_summary?: {
+                first?: boolean;
+                /** @description Number of settings that changed. */
+                count?: number;
+                /** @description The changed settings, most useful first. */
+                items?: {
+                    /** @example Transcription */
+                    label?: string;
+                    /** @example Cartesia */
+                    old?: string | null;
+                    /** @example Soniox */
+                    new?: string | null;
+                }[];
+            };
+        };
+        /**
+         * @description False for an agent that has never been published: the change is live
+         *     on the next call. True when the agent is published: changes go to the
+         *     draft, so they reach live calls only after you publish the agent in
+         *     the dashboard.
+         */
+        AppliesAfterPublish: boolean;
+        /** @description A bulk-call campaign with configuration, execution stats, and the active number pool. */
+        BulkCallDetail: {
+            /** @description Only with `include_history=true`. The campaign's activity, newest first. */
+            history?: {
+                activity_type?: string;
+                description?: string;
+                user_name?: string;
+                initiated_by?: string;
+                created_at?: string;
+                total_calls?: number;
+                completed_calls?: number;
+                failed_calls?: number;
+            }[];
+            /** @description Campaign ID. */
+            id?: number;
+            /** @description Campaign name. */
+            name?: string;
+            /** @description Campaign type. Typically `ai_agent` for agent-driven campaigns. */
+            campaign_type?: string;
+            /** @description ID of the user who owns the campaign. */
+            user_id?: number;
+            /** @description Display name of the owning user. */
+            user_name?: string;
+            /** @description ID of the agent that handles calls for this campaign. */
+            bot_id?: number;
+            /** @description Name of the agent. */
+            bot_name?: string;
+            /** @description Outbound number used for the campaign (E.164 format). */
+            twilio_number?: string;
+            /** @description Current campaign status (e.g. `draft`, `scheduled`, `in_progress`, `paused`, `completed`, `cancelled`). */
+            status?: string;
+            /** @description True when the campaign is scheduled to start at a future time. */
+            is_scheduled?: boolean;
+            /** @description True for dynamic campaigns that source contacts via webhook. */
+            is_dynamic?: boolean;
+            /** @description Scheduled start time, formatted in the campaign timezone. Null when not scheduled. */
+            scheduled_datetime?: null | string;
+            /** @description IANA timezone the campaign was scheduled in. */
+            timezone?: string;
+            /** @description ID of the uploaded contact list file, if any. */
+            recording_file_id?: null | number;
+            /** @description Filename of the uploaded contact list, if any. */
+            recording_file_name?: null | string;
+            /** @description Reason the campaign failed to start, or `false` when there is none. */
+            failed_reason?: string | boolean;
+            /** @description Why a paused campaign is paused: `human` (a person paused it), `balance` (the account ran out of balance), or `no_number` (every number it called from was released). Null unless the campaign is paused. */
+            pause_reason?: null | ("human" | "balance" | "no_number");
+            /** @description Whether failed calls are automatically retried. */
+            auto_retry?: boolean;
+            /**
+             * @deprecated
+             * @description Deprecated: `immediately`, `next_day` or `scheduled_time`. It may not match what the campaign does; read `retry_steps`.
+             */
+            auto_retry_schedule?: string;
+            /**
+             * @deprecated
+             * @description Deprecated: days, with `scheduled_time`. It may not match what the campaign does; read `retry_steps`.
+             */
+            retry_schedule_days?: number;
+            /**
+             * @deprecated
+             * @description Deprecated: hours, with `scheduled_time`. It may not match what the campaign does; read `retry_steps`.
+             */
+            retry_schedule_hours?: number;
+            /** @description Total retries already performed. */
+            retry_count?: number;
+            /** @description Maximum retries allowed per contact. With `retry_steps`, this is the number of steps. */
+            retry_limit?: number;
+            /**
+             * @description The campaign's retry schedule: one delay per retry, in order. Retry
+             *     1 waits for the first step, retry 2 for the second, and so on.
+             *     Empty when the campaign has no retry schedule.
+             */
+            retry_steps?: {
+                /** @description How long to wait, in `unit`. `0` retries right away. */
+                delay?: number;
+                /** @enum {string} */
+                unit?: "minutes" | "hours" | "days";
+                /**
+                 * @description Time of day, `HH:MM` in `daily_stop_timezone` (the
+                 *     campaign's `timezone` when `enable_daily_hard_stop` is
+                 *     off), on a `days` step only. Absent when the step has no
+                 *     time.
+                 */
+                at?: string;
+            }[];
+            /** @description Whether contacts can request a reschedule mid-call. */
+            enabled_reschedule_call?: boolean;
+            /** @description Maximum number of calls running in parallel. */
+            concurrent_call_limit?: number;
+            /** @description Whether the campaign pauses each day at `daily_stop_time`. */
+            enable_daily_hard_stop?: boolean;
+            /** @description Daily hard-stop time as a float-of-day (e.g. 18.5 = 18:30). */
+            daily_stop_time?: number;
+            /** @description Daily hard-stop time formatted as `HH:MM`. */
+            daily_stop_time_formatted?: string;
+            /** @description IANA timezone for the daily hard-stop. */
+            daily_stop_timezone?: string;
+            /** @description Whether the campaign auto-resumes each day at `daily_start_time`. */
+            enable_daily_auto_start?: boolean;
+            /** @description Daily auto-start time as a float-of-day. */
+            daily_start_time?: number;
+            /** @description Daily auto-start time formatted as `HH:MM`. */
+            daily_start_time_formatted?: string;
+            /** @description IANA timezone for the daily auto-start. */
+            daily_start_timezone?: string;
+            /** @description Weekdays the campaign may call on. Every day unless you chose fewer. */
+            working_days?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday")[];
+            /** @description Custom variables exposed to the agent for each contact. */
+            variable_config?: {
+                /** @description Variable ID. */
+                id?: number;
+                /** @description Variable name as referenced in the agent prompt. */
+                variable_name?: string;
+                /** @description Variable data type (e.g. `text`, `number`, `enum`). */
+                variable_type?: string;
+                /** @description Allowed values when `variable_type` is `enum`; `false` otherwise. */
+                enum_values?: string[] | boolean;
+            }[];
+            /** @description How outbound numbers rotate across the pool: `none`, `fixed_count`, `cpr_threshold`, or `both`. */
+            rotation_strategy?: string;
+            /** @description Calls placed on a single number before rotating. */
+            calls_per_number?: number;
+            /** @description Health-score threshold below which a number is skipped during rotation. */
+            rotation_health_threshold?: number;
+            /** @description Fallback behavior when no healthy number is available: `pause` or `continue_best`. */
+            rotation_fallback?: string;
+            /** @description Whether a repeat call to the same person goes out from a different pool number than the one that called them last. */
+            call_back_from_different_number?: boolean;
+            /** @description Whether contacts whose number the carrier called invalid in the last 14 days are skipped. */
+            skip_known_invalid_numbers?: boolean;
+            /**
+             * @description Which connected calls with no conversation are also retried. `off` retries none.
+             * @enum {string}
+             */
+            retry_unanswered?: "off" | "no_reply" | "no_reply_or_short" | "model";
+            /** @description Under `no_reply_or_short`, a call this long or shorter (in seconds) counts as unanswered. */
+            retry_unanswered_max_seconds?: number;
+            /** @description ID of the number assignment currently dispatching calls. Null when idle. */
+            current_number_assignment_id?: null | number;
+            /** @description Number of phone numbers configured in the rotation pool. */
+            number_pool_size?: number;
+            /** @description Phone numbers available for outbound rotation. */
+            number_pool?: {
+                /** @description Pool assignment ID. */
+                id?: number;
+                /** @description Underlying phone-number record ID. */
+                phone_number_id?: number;
+                /** @description The phone number in E.164 format. */
+                phone_number?: string;
+                /** @description Display label for the number. */
+                phone_number_name?: string;
+                /** @description Position of the number in the rotation order. */
+                sequence?: number;
+                /** @description Whether the number is currently eligible for dispatch. */
+                is_active?: boolean;
+                /** @description Calls dispatched on this number in this campaign. */
+                calls_dispatched?: number;
+                /** @description Calls answered on this number in this campaign. */
+                calls_picked_up?: number;
+                /** @description Rolling call-pickup rate. Null until enough calls have been dispatched. */
+                rolling_cpr?: null | number;
+                /** @description Computed health score for the number. Null when not yet computed. */
+                health_score?: null | number;
+            }[];
+            /** @description Total contacts in the campaign. */
+            total_calls?: number;
+            /** @description Contacts still eligible for dispatch (excludes skipped). */
+            total_calls_to_dispatch?: number;
+            /** @description Calls dispatched so far (excludes pending, in-progress, skipped, retry-scheduled). */
+            total_calls_made?: number;
+            /** @description Calls that finished (any non-pending, non-skipped status). */
+            completed_calls?: number;
+            /** @description Calls in `Pending` or `In Progress` state. */
+            pending_calls?: number;
+            /** @description Calls that ended with status `Failed`. */
+            failed_calls?: number;
+            /** @description Calls explicitly skipped (e.g. duplicates, opt-outs). */
+            skipped_calls?: number;
+            /** @description Calls flagged as `No/Low Interaction`. */
+            low_interaction_calls?: number;
+            /** @description Same as `low_interaction_calls`. Kept for backward compatibility. */
+            no_low_interaction_calls?: number;
+            /** @description Pending plus in-progress count. */
+            total_pending_calls?: number;
+            /** @description Calls that ended with `failed`, `no-answer`, or `busy`. */
+            total_not_reachable_calls?: number;
+            /** @description Skipped count (matches `skipped_calls`). */
+            total_skipped_calls?: number;
+            /** @description Calls that completed with a reschedule request. */
+            total_reschedule_calls?: number;
+            /** @description Calls where the agent transferred to a human. */
+            total_call_transfer_count?: number;
+            /** @description Total campaign cost in the user's currency. */
+            total_call_cost?: number;
+            /** @description Voice-AI portion of the cost. */
+            total_voiceai_cost?: number;
+            /** @description Telephony portion of the cost. */
+            total_telephony_cost?: number;
+            /** @description Sum of call durations in seconds. */
+            total_duration_seconds?: number;
+            /** @description Average call duration across picked-up calls. */
+            avg_duration_seconds?: number;
+            /** @description Inbound calls received during the campaign window. */
+            incoming_calls?: number;
+            /** @description Total contact rows in the campaign list. */
+            total_lines?: number;
+            /** @description Calls that were answered (completed or completed-with-reschedule). */
+            calls_picked_up?: number;
+            /** @description Map of per-status counts. Keys are call statuses (e.g. `completed`, `Pending`, `no-answer`, `busy`, `Failed`, `Skipped`); values are integer counts. */
+            call_status_counts?: {
+                [key: string]: number;
+            };
+            /** @description Campaign creation timestamp in the user's timezone. */
+            create_date?: string;
+            /** @description Last update timestamp in the user's timezone. */
+            write_date?: string;
+        };
+        /** @description One contact's result inside a bulk-call campaign. */
+        BulkCallLine: {
+            /** @description Id of this contact row in the campaign. */
+            id?: number;
+            to_number?: string;
+            /**
+             * @description The number this contact was called from. With a rotation pool this
+             *     varies between contacts.
+             */
+            from_number?: string;
+            call_status?: string;
+            interaction_status?: string;
+            failed_reason?: string | null;
+            /** @description `YYYY-MM-DD HH:MM:SS`, UTC. */
+            dispatched_at?: string | null;
+            /** @description The variables submitted with this contact. */
+            custom_variables?: {
+                [key: string]: unknown;
+            };
+            metadata?: {
+                [key: string]: unknown;
+            };
+            retry_attempt?: number;
+            retry_scheduled?: boolean;
+            retry_scheduled_datetime?: string | null;
+            reschedule_requested?: boolean;
+            reschedule_datetime?: string | null;
+            reschedule_status?: string;
+            /**
+             * @description Null until the contact has actually been called, so a queued or
+             *     skipped row has no `call`.
+             */
+            call?: {
+                /**
+                 * @description Fetch the transcript with `GET /calls/logs/{recording_id}`. The
+                 *     transcript is not included here on purpose: they reach 212 KB,
+                 *     which would make a full page tens of megabytes.
+                 */
+                recording_id?: number;
+                time_of_call?: string;
+                duration_seconds?: number;
+                duration_minutes?: number;
+                recording_url?: string;
+                call_status?: string;
+                sentiment_score?: string;
+                /** @description What the agent extracted during this call. */
+                extracted_variables?: {
+                    [key: string]: unknown;
+                };
+                is_voicemail?: boolean;
+                answering_machine_detected?: boolean;
+            } | null;
+        };
+        /** @description One number in a campaign's rotation pool. */
+        BulkCallPoolNumber: {
+            /**
+             * @description This number's id within the pool. Use it to pause or resume the
+             *     number. It is not the `phone_number_id`.
+             */
+            assignment_id?: number;
+            phone_number_id?: number;
+            phone_number?: string;
+            /** @description Rotation order. Lowest dials first. */
+            sequence?: number;
+            /** @description A paused number stays in the pool and is skipped. */
+            is_active?: boolean;
+            /** @description Exactly one number in a pool is dialing at a time. */
+            is_dialing_now?: boolean;
+            /** @description Lifetime calls from this number in this campaign. */
+            calls_dispatched?: number;
+            /**
+             * @description Calls since this number last became active. `fixed_count` rotation
+             *     compares this against `calls_per_number`, so this is the one to
+             *     watch for the next rotation.
+             */
+            calls_this_cycle?: number;
+            /** @description Null until enough calls have been placed to score it. */
+            health_score?: number | null;
+        };
+        /** @description A bulk-call campaign. */
+        BulkCallSummary: {
+            /** @example 11880 */
+            id?: number;
+            name?: string;
+            /** @example ai_agent */
+            campaign_type?: string;
+            user_id?: number;
+            user_name?: string;
+            bot_id?: number;
+            bot_name?: string;
+            /**
+             * @description The campaign's outbound number as display text, for any carrier
+             *     (the name is historical). A rotating pool reads like
+             *     `+15551234567 +2 more`. For code, read `attached_phone_number`.
+             */
+            twilio_number?: string;
+            /**
+             * @description The number the campaign dials from now, in E.164: the current
+             *     number of a rotating pool, else the campaign's own number. `null`
+             *     when your key may not read that number.
+             * @example +15551234567
+             */
+            attached_phone_number?: null | string;
+            /**
+             * @description ID of `attached_phone_number`, the same ID you pass as
+             *     `phone_number_id` when creating a campaign. `null` when your key
+             *     may not read that number.
+             * @example 2041
+             */
+            attached_phone_number_id?: null | number;
+            /**
+             * @description ID of the agent attached to `attached_phone_number` right now.
+             *     `bot_id` is the agent the campaign calls with; the two can differ,
+             *     because any of your numbers can call for a campaign. `null` when the
+             *     number has no agent or your key may not read it.
+             * @example 6337
+             */
+            attached_bot_id?: null | number;
+            /** @example completed */
+            status?: string;
+            is_scheduled?: boolean;
+            scheduled_datetime?: null | string;
+            recording_file_name?: null | string;
+            failed_reason?: string | boolean;
+            concurrent_call_limit?: number;
+            total_calls?: number;
+            completed_calls?: number;
+            total_calls_made?: number;
+            total_calls_to_dispatch?: number;
+            total_pending_calls?: number;
+            total_not_reachable_calls?: number;
+            total_call_transfer_count?: number;
+            create_date?: string;
+        };
+        /** @description One Calendly event type. */
+        CalendlyEventType: {
+            uri?: string;
+            name?: string;
+            duration_minutes?: number | null;
+            scheduling_url?: string;
+            /** @description The questions Calendly asks the invitee when booking, in order. */
+            custom_questions?: {
+                question?: string;
+                required?: boolean;
+                position?: number;
+                /** @description Calendly's question type, such as `text` or `single_select`. */
+                type?: string;
+                /** @description The allowed answers, for a question with choices. */
+                options?: string[];
+            }[];
+        };
+        /** @description A single call log entry. */
+        Call: {
+            /** @example 3517893 */
+            id?: number;
+            bot_name?: string;
+            organization_branch_name?: string;
+            is_bot_response?: boolean;
+            /**
+             * @description Display-formatted timestamp (`MM/DD/YYYY HH:MM:SS`).
+             * @example 05/06/2026 13:31:54
+             */
+            time_of_call?: string;
+            from_number?: string;
+            to_number?: string;
+            /** @enum {string} */
+            call_direction?: "inbound" | "outbound";
+            /**
+             * @description Name of the OmniDimension carrier that ran the call, as the number shop shows it. `null` when the call ran on a provider you connected yourself, or was not a phone call.
+             * @example Carrier 1
+             */
+            carrier_label?: string | null;
+            /** @example completed */
+            call_status?: string;
+            /**
+             * @description Display-formatted duration (`M:S`). `false` when not set.
+             * @example 0:42
+             */
+            call_duration?: string | boolean;
+            /**
+             * @description How long the call lasted, in seconds. A 1 m 27 s call is `87`.
+             * @example 87
+             */
+            total_call_duration_seconds?: number;
+            /**
+             * @description The seconds part of the call length. A 1 m 27 s call is `27`. Use `total_call_duration_seconds` for the whole length.
+             * @example 27
+             */
+            call_duration_in_seconds?: number;
+            /**
+             * @description The whole minutes part of the call length. A 1 m 27 s call is `1`.
+             * @example 1
+             */
+            call_duration_in_minutes?: number;
+            /** @description Signed URL to the recording, or `false` if unavailable. */
+            recording_url?: string | boolean;
+            internal_recording_url?: string | boolean;
+            /**
+             * @description `false` when not set.
+             * @example Voice
+             */
+            channel_type?: string | boolean;
+            /**
+             * @description `false` when not set.
+             * @example Positive
+             */
+            sentiment_score?: string | boolean;
+            /** @description `false` when not set. */
+            sentiment_analysis_details?: string | boolean;
+            /** @description Full transcript with `<br/>`-separated turns. */
+            call_conversation?: string;
+            extracted_variables?: {
+                [key: string]: unknown;
+            };
+            interactions?: {
+                [key: string]: unknown;
+            }[];
+            post_call_actions?: {
+                [key: string]: unknown;
+            };
+            cqs_score?: number;
+            prompt_tokens?: number;
+            completion_tokens?: number;
+            total_tokens?: number;
+            model_name?: string | null;
+            asr_service?: string | null;
+            tts_service?: string | null;
+            is_simulation?: boolean;
+            is_voicemail?: boolean;
+            amd_detected?: boolean;
+            hangup_source?: null | string;
+            hangup_reason?: null | string;
+            /** @description Why a failed call could not be placed, as a fixed code. `country_not_enabled` means the number or line used can't call that country. `null` for every other call. New codes may be added. */
+            failure_code?: null | string;
+            /** @description The post-call actions this call was dialed with through `__post_call_actions` ([Per-call post-call actions](/docs/per-call-post-call-actions)). When `applied` is not empty, these replaced the agent's own post-call actions for this call, so the agent's Google Sheets, Slack, CRM and other actions did not run. `null` when the call ran the agent's own actions. */
+            post_call_override?: null | {
+                /** @description The deliveries that ran for this call (email and webhook). */
+                applied?: {
+                    [key: string]: unknown;
+                }[];
+                /** @description Items that were sent but dropped, each with its `channel`, `code` and `message`. */
+                ignored?: {
+                    [key: string]: unknown;
+                }[];
+            };
+            /** @description How the call was started: `campaign` (a bulk-call campaign), `workflow` (a workflow step), `dashboard_test` (a test call from the dashboard), `web_call` (a web or widget call), `chat` (a chat or widget chat), or `api` (anything else, such as the API or SDK). Null for a call with no call request, such as an inbound call. */
+            started_by?: null | ("campaign" | "workflow" | "dashboard_test" | "web_call" | "chat" | "api");
+            call_request_id?: {
+                [key: string]: unknown;
+            };
+            /** @description Variables the call was given, such as the bulk-call contact's `custom_variables`. Left out when the list uses `include_details=false`. */
+            custom_variables?: {
+                [key: string]: unknown;
+            };
+            /** @description What the agent's Pre-call API returned for this call. `false` when no lookup ran. Left out when the list uses `include_details=false`. */
+            pre_call_result?: {
+                /** @description Your API answered with a usable reply. */
+                ok?: boolean;
+                /** @description Why there was no usable reply, such as `caller_not_found`, `timeout` or `http_status`. Null when `ok` is true. */
+                reason?: string | null;
+                http_status?: number | null;
+                /** @description How long the lookup took, in milliseconds. */
+                ms?: number;
+                /** @description The variables the agent was given. */
+                variables?: {
+                    [key: string]: unknown;
+                };
+                /** @description Reply fields the agent does not use. */
+                unused?: string[];
+            } | boolean;
+            /** @description Metadata sent with the call request, such as a bulk-call contact's `metadata`. Not shown to the agent. Left out when the list uses `include_details=false`. */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** @description ID of the bulk-call campaign that placed the call. Null when the call is not from a campaign. Returned by Get call log only. */
+            bulk_call_id?: null | number;
+            /** @description Name of the bulk-call campaign that placed the call. Null when the call is not from a campaign. Returned by Get call log only. */
+            bulk_call_name?: null | string;
+            /** @description What happened to the call transfer (numbers dialed, whether anyone answered). `null` when the agent did not try to transfer. Returned by Get call log only. */
+            transfer?: components["schemas"]["CallTransfer"] | null;
+            /** @description What each meter was charged on. The call time is rounded up to whole billing pulses before the per-minute rate applies. Returned by Get call log only. */
+            billing?: {
+                voice_ai?: components["schemas"]["CallLogMeterBilling"];
+                telephony?: components["schemas"]["CallLogMeterBilling"];
+                /** @description Set when the call was charged at more than one rate, because it used up one block of prepaid credit and continued on the next, each at the rates it was bought at. One item per block, oldest first; their amounts add up to the call cost. Empty for every other call. */
+                parts?: components["schemas"]["CallLogBillingPart"][];
+            };
+        };
         /** @description One step of a call. */
         CallEventTurn: {
             /** @description Milliseconds from the start of the call. `null` when the call has no timeline. */
@@ -7209,6 +5653,117 @@ export interface components {
             /** @description `true` when the call had more than 500 steps and only the first 500 are listed. */
             truncated?: boolean;
         };
+        /** @description The part of a call charged from one block of credit, at that block's rates. Amounts and rates are in USD. */
+        CallLogBillingPart: {
+            /**
+             * @description Voice AI seconds charged in this part.
+             * @example 102
+             */
+            voice_seconds?: number;
+            /**
+             * @description Voice AI rate for this part, USD per minute.
+             * @example 1
+             */
+            voice_rate?: number;
+            /**
+             * @description Telephony seconds charged in this part. 0 for a call without telephony.
+             * @example 0
+             */
+            telephony_seconds?: number;
+            /**
+             * @description Telephony rate for this part, USD per minute. 0 for a call without telephony.
+             * @example 0
+             */
+            telephony_rate?: number;
+            /**
+             * @description What this part cost, USD.
+             * @example 1.7
+             */
+            amount?: number;
+        };
+        /** @description Calls with at least one of these moments, as Get call events reports them: the caller's words ignored, the agent cut off, or a fallback to a backup provider. */
+        CallLogDayMoments: {
+            words_ignored?: number;
+            cut_off?: number;
+            fallback?: number;
+        };
+        /** @description The agent's replies to the caller. Greetings, "are you there?" prompts and replies the call could not time reliably are not counted. */
+        CallLogDayReplies: {
+            /** @description Replies counted. */
+            measured?: number;
+            /** @description Median time from the caller stopping to the agent starting to speak. Null when no reply was measured. */
+            median_ms?: null | number;
+            /** @description 90th percentile of the same time. Null when no reply was measured. */
+            p90_ms?: null | number;
+            /** @description Replies by the step that took longest: hearing the caller (`speech_recognition`), the AI answer (`ai_response`) or the voice (`voice_generation`). */
+            slowest_step?: {
+                speech_recognition?: number;
+                ai_response?: number;
+                voice_generation?: number;
+            };
+        };
+        /** @description Returned instead of `call_log_data` when `summary=day`. Counts and reply times only. */
+        CallLogDaySummary: {
+            /** Format: date */
+            date_from?: string;
+            /** Format: date */
+            date_to?: string;
+            /** @description Your account's time zone, which the days are counted in. */
+            time_zone?: string;
+            /** @description One entry per day that had calls, oldest first. */
+            days?: {
+                /** Format: date */
+                date?: string;
+                calls?: number;
+                /** @description Calls per `started_by` value. `none` counts calls with no call request, such as inbound calls. */
+                started_by?: {
+                    campaign?: number;
+                    workflow?: number;
+                    dashboard_test?: number;
+                    web_call?: number;
+                    chat?: number;
+                    api?: number;
+                    none?: number;
+                };
+                /** @description `with`: calls dialed with their own post-call actions, which replaced the agent's. `without`: the rest. */
+                post_call_override?: {
+                    with?: number;
+                    without?: number;
+                };
+                /** @description Per post-call channel used in the range (`webhook`, `email`, `hubspot`, `slack`, `salesforce`, `zoho_bigin`, `google_sheets`, `whatsapp`): calls with a `sent`, `failed`, `pending` (queued) or `other` delivery, and `none`, calls with no delivery on that channel. A call with a failed and a later sent delivery counts in both. Deliveries count on the day the delivery was created, usually minutes after the call, so a call just before midnight can count on the next day. */
+                deliveries?: {
+                    [key: string]: {
+                        sent?: number;
+                        failed?: number;
+                        pending?: number;
+                        other?: number;
+                        none?: number;
+                    };
+                };
+                replies?: components["schemas"]["CallLogDayReplies"];
+                calls_with?: components["schemas"]["CallLogDayMoments"];
+            }[];
+            /** @description The same reply and call numbers over the whole range, per agent version that served the calls. Numbered versions come first, then `version: null` for calls made while the agent had no published version. */
+            versions?: {
+                version?: null | number;
+                calls?: number;
+                replies?: components["schemas"]["CallLogDayReplies"];
+                calls_with?: components["schemas"]["CallLogDayMoments"];
+            }[];
+        };
+        /** @description One meter's billed time. Both values are null for calls charged before pulses were recorded, and for a meter the call was not charged on. */
+        CallLogMeterBilling: {
+            /**
+             * @description Seconds charged, the call time rounded up to whole pulses.
+             * @example 180
+             */
+            billed_seconds?: null | number;
+            /**
+             * @description The billing pulse in seconds (1, 15, 30 or 60).
+             * @example 15
+             */
+            pulse_seconds?: null | number;
+        };
         /**
          * @description What happened when the agent transferred the call: the numbers it could
          *     use, the numbers the carrier was given, and whether anyone answered.
@@ -7275,6 +5830,60 @@ export interface components {
              */
             attempts: number;
         };
+        CarrierRequiredError: {
+            /** @description Machine-readable error code. */
+            error?: string;
+            /** @description Human-readable explanation. */
+            error_description?: string;
+            /**
+             * @description Stable, specific reason. Present on the newer endpoints (Voice
+             *     cloning, WhatsApp); older endpoints return only `error`.
+             */
+            code?: string;
+            /**
+             * @description Correlates this response with the server log. Present alongside
+             *     `code`. Also sent as the `X-Request-Id` header.
+             */
+            request_id?: string;
+            /** @enum {string} */
+            region?: "IN" | "US";
+            /**
+             * @description The carriers to choose from, each with what it stocks, so the
+             *     refusal carries its own fix and is where you discover the
+             *     names.
+             */
+            carriers?: components["schemas"]["ShopCarrier"][];
+        };
+        /** @description Test chats only, on Create chat session. What you need to plan scenarios. */
+        ChatBriefing: {
+            /**
+             * @description Test chats talk to your latest edits, before you publish.
+             * @enum {string}
+             */
+            agent_version?: "draft";
+            tools?: {
+                /** @description The exact name to key `tool_results` by. */
+                name?: string;
+                description?: string;
+                parameters?: {
+                    [key: string]: unknown;
+                };
+                /** @description True for the end call and transfer tools, which run for real and end the chat. */
+                runs_in_test?: boolean;
+            }[];
+            /** @description The dynamic variables the agent's prompt uses. */
+            dynamic_variables?: string[];
+            /** @description Of those, the ones this session did not get in `custom_variables`. */
+            missing_variables?: string[];
+        };
+        /**
+         * @description How the chat ended: the agent ran its end call tool (`agent`) or
+         *     transfer tool (`transfer`), you called End chat session (`client`),
+         *     nobody wrote for 30 minutes (`idle`), or the agent sent 100 replies
+         *     (`turn_limit`). Null while the chat is active.
+         * @enum {string|null}
+         */
+        ChatEndedBy: "agent" | "transfer" | "client" | "idle" | "turn_limit" | null;
         /**
          * @description Test chats only. What each of the agent's tools returns, keyed by
          *     tool name. The agent sees the value as the tool's result. Script a
@@ -7297,12 +5906,116 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * @description The whole chat, oldest first, once it has ended. The greeting has no customer line.
+         * @example [
+         *       {
+         *         "role": "agent",
+         *         "text": "Hi, this is Sam from Demo Dental. How can I help?"
+         *       },
+         *       {
+         *         "role": "customer",
+         *         "text": "I need to talk to a person."
+         *       },
+         *       {
+         *         "role": "agent",
+         *         "text": "Sure, I am transferring you to +15551234567 now."
+         *       }
+         *     ]
+         */
+        ChatTranscript: {
+            /** @enum {string} */
+            role?: "agent" | "customer";
+            text?: string;
+        }[];
+        ChatTurn: {
+            /** @example 4521 */
+            session_id?: number;
+            /**
+             * @description What the agent said.
+             * @example Tomorrow at 10 is open. Can I have your name?
+             */
+            reply?: string;
+            /** @description Tools the agent called on this turn, with their arguments and the result it got. */
+            tool_calls?: {
+                function_name?: string;
+                /** @description The arguments the agent passed. */
+                args?: unknown;
+                /** @description What the tool returned to the agent. */
+                result?: unknown;
+                success?: boolean;
+                error?: string;
+                /**
+                 * @description Test chats only. Where the result came from: your
+                 *     `tool_results` (`scripted`), an empty success because you
+                 *     scripted nothing for this tool (`default`), or the tool itself
+                 *     (`real`: the end call and transfer tools).
+                 * @enum {string}
+                 */
+                source?: "scripted" | "default" | "real";
+            }[];
+            /** @description True when the agent ended the chat on this turn (same as `status` being `ended`). */
+            should_end?: boolean;
+            /**
+             * @description `ended` when the agent closed the chat on this turn, with its end
+             *     call or transfer tool. The chat is already saved: show the reply,
+             *     and do not call End chat session. The fields below are then set.
+             * @enum {string}
+             */
+            status?: "active" | "ended";
+            ended_by?: components["schemas"]["ChatEndedBy"];
+            /**
+             * @description When the agent transferred the chat, the number it sent the customer to.
+             * @example +15551234567
+             */
+            transferred_to?: string | null;
+            transcript?: components["schemas"]["ChatTranscript"];
+        };
+        /**
          * @description Reseller keys only: act as one of your clients by its user id. Omit
          *     it to act on your own account.
          *     [How acting for a client works](/docs/reseller/your-clients/acting-as-clients).
          * @example 1234
          */
         ClientUserId: number;
+        /**
+         * @description A voice cloned from an audio sample. Created asynchronously: `status` is
+         *     `processing` until the provider finishes, then `ready` or `failed`.
+         *     `voice_id` is the provider id an agent uses, and is `null` until ready.
+         */
+        ClonedVoice: {
+            /** @example 412 */
+            id?: number;
+            /** @example Front desk */
+            name?: string;
+            description?: string | null;
+            /** @example en */
+            language?: string;
+            /** @enum {string} */
+            gender?: "male" | "female";
+            /** @enum {string} */
+            status?: "processing" | "ready" | "failed";
+            /**
+             * @description The provider voice id. Put it in an agent's `voice.voice_id` with
+             *     `voice.provider: cartesia`. `null` until `status` is `ready`.
+             * @example 8a1c2f5e-3b7d-4c9a-9f21-2e6b0d4a7c88
+             */
+            voice_id?: string | null;
+            /**
+             * @description An mp3 preview of the cloned voice, when one exists. Fetching it
+             *     needs your API key in the `Authorization: Bearer` header, so a
+             *     browser `<audio>` tag cannot play it directly.
+             */
+            sample_url?: string | null;
+            /**
+             * @description Present only when `status` is `failed`. Deliberately generic: no
+             *     provider name and no internal detail.
+             */
+            error?: string | null;
+            /** @description ISO 8601 time in UTC, with no offset. */
+            created_at?: string | null;
+            /** @description ISO 8601 time in UTC, with no offset. */
+            ready_at?: string | null;
+        };
         /** @description One Cloud WhatsApp template to send after the call. */
         CloudWhatsAppTemplate: {
             /** @description An approved template on the chosen number. */
@@ -7386,6 +6099,10 @@ export interface components {
             }[];
             top_up_percent: string | null;
         };
+        Error: {
+            error?: string;
+            message?: string;
+        };
         ExtraCreditSale: {
             name: string;
             starts_at: string | null;
@@ -7417,6 +6134,64 @@ export interface components {
              */
             prompt: string;
         };
+        /**
+         * @description One connected integration. Besides the fields below, each type adds
+         *     its own settings, for example `slack_channels` for Slack or
+         *     `google_sheets_email` for Google Sheets.
+         */
+        Integration: {
+            /** @description Use it as `integration_id` in a post-call action. */
+            id?: number;
+            name?: string;
+            /**
+             * @description The kind of integration.
+             * @example google_sheets
+             */
+            integration_type?: string;
+            user_id?: number;
+            user_name?: string;
+            organization_id?: number;
+            organization_name?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        IntegrationChanged: {
+            success?: boolean;
+            message?: string;
+        };
+        IntegrationCreated: {
+            success?: boolean;
+            message?: string;
+            /** @description Use it as `integration_id` to attach the integration to an agent. */
+            integration_id?: number;
+            /** @description The new integration. Stored credentials read `********`. */
+            integration?: components["schemas"]["Integration"];
+        };
+        /** @description A file uploaded to the knowledge base. */
+        KnowledgeBaseFile: {
+            /** @example 17686 */
+            id?: number;
+            /** @example customer_call.mp3 */
+            name?: string;
+            /** @example customer_call.mp3 */
+            original_filename?: string;
+            /** @description Size in bytes. */
+            file_size?: number;
+            /** @example audio/mpeg */
+            mime_type?: string;
+            /**
+             * Format: uri
+             * @description `false` when no download link could be signed.
+             */
+            download_url?: string | boolean;
+            /** @example uploaded */
+            upload_status?: string;
+            /** @example 04/11/2026 16:24:00 */
+            upload_date?: string;
+            user_name?: string;
+            user_id?: number;
+            organization_id?: number;
+        };
         LowerRateSale: {
             name: string;
             starts_at: string | null;
@@ -7441,6 +6216,169 @@ export interface components {
                 usual_rate_per_minute: string;
             }[];
         };
+        MemoryCaller: {
+            id?: number;
+            number?: null | string;
+            email?: null | string;
+            first_seen_at?: string;
+            last_merged_at?: null | string;
+            identity_conflict?: boolean;
+            memories?: {
+                id?: number;
+                pool_id?: number;
+                pool_name?: string;
+                version?: number;
+                last_merged_at?: null | string;
+            }[];
+        };
+        Pagination: {
+            /** @example 1 */
+            page?: number;
+            /** @example 30 */
+            page_size?: number;
+            /** @example 100 */
+            total?: number;
+        };
+        /** @description A phone number on the account. */
+        PhoneNumber: {
+            /** @example 3360 */
+            id?: number;
+            /**
+             * @description What the number serves. `voice` for calls, `whatsapp` when WhatsApp is connected to it.
+             * @example [
+             *       "voice",
+             *       "whatsapp"
+             *     ]
+             */
+            channels?: ("voice" | "whatsapp")[];
+            name?: string;
+            user_id?: number;
+            user_name?: string;
+            /** @example +15551234567 */
+            phone_number?: string;
+            /**
+             * @description ID of the inbound agent: it answers calls to this number, and SMS
+             *     and WhatsApp replies use it too. `false` if none.
+             */
+            active_bot_id?: number | boolean;
+            /**
+             * @description ID of the outbound agent: the agent a bulk call from this number runs
+             *     when it names no `bot_id`. `false` if none, in which case such a bulk
+             *     call uses the inbound agent (`active_bot_id`).
+             */
+            outbound_bot_id?: number | boolean;
+            /** @description Name of the inbound agent. `null` when none is attached, or when the agent belongs to another account. */
+            active_bot_name?: string | null;
+            /** @description Whether a number bought from us renews automatically at `expiry_date`. `null` for a number you imported. */
+            auto_renew?: boolean | null;
+            /** @description Status of the number owner's KYC (identity check) with the number's carrier, such as `not_started`, `pending` or `completed`. Values differ by carrier. `null` for an imported number, a carrier with no KYC check, or when the API key's user is not the number's owner. */
+            kyc_status?: string | null;
+            /** @example 05/01/2026 11:04:56 */
+            purchase_date?: string;
+            expiry_date?: string | boolean;
+            location?: string;
+            /**
+             * @description How this number is connected. Not a fixed list: the set grows as
+             *     providers are added, so treat the value as a label rather than
+             *     validating against specific values.
+             */
+            number_provider?: string;
+            /**
+             * @description Name of the carrier, as the number shop shows it. `null` for a number you connected from your own provider.
+             * @example Carrier 1
+             */
+            carrier_label?: string | null;
+            number_source?: string;
+            is_manually_imported?: boolean;
+            can_message?: boolean;
+            call_sid?: string | boolean;
+            session_start_time?: null | string;
+            telephony_did_id?: null | number;
+            health_score?: null | number;
+            health_score_computed_at?: null | string;
+            health_score_details?: {
+                [key: string]: unknown;
+            } | null;
+            sip_host?: string | boolean;
+            sip_port?: string | boolean;
+            sip_username?: string | boolean;
+            sip_trunk_name?: string | boolean;
+            sip_id?: string | boolean;
+            exotel_phone_number?: string | boolean;
+            exotel_subdomain?: string | boolean;
+            exotel_account_sid?: string | boolean;
+            exotel_app_id?: string | boolean;
+            is_phone_wa?: boolean;
+            is_cloud_wa?: boolean;
+            wa_wbaid?: string | boolean;
+            wa_app_id?: string | boolean;
+            wa_business_id?: string | boolean;
+        };
+        PhoneNumberProvider: {
+            /** @description Send this as `provider` in the import, and as the name of the object that holds the fields. */
+            provider?: string;
+            name?: string;
+            description?: string;
+            /** @description False when the provider needs SIP trunking and your account doesn't have it. */
+            available?: boolean;
+            /** @description What to do in the provider's own panel before the import. Empty when there is nothing to set up. */
+            setup_steps?: string[];
+            guide_url?: string;
+            fields?: {
+                name?: string;
+                /** @enum {string} */
+                type?: "string" | "integer" | "boolean";
+                required?: boolean;
+                /** @description True for a password or token. Don't show it or log it. */
+                secret?: boolean;
+                description?: string;
+                example?: string;
+                default?: string | number | boolean;
+                /** @description The only values accepted, when there is a fixed list. */
+                options?: string[];
+            }[];
+        };
+        /** @description One post-call action on an agent, with the fields of its type. */
+        PostCallAction: {
+            /**
+             * @description The action's id. Saving post-call changes in the dashboard, or
+             *     restoring a version, gives every action a new id. To find an
+             *     action you added, list the actions and match its target (`url`,
+             *     `recipients` or `integration_id`) instead of keeping the id.
+             */
+            id?: number;
+            /** @enum {string} */
+            type?: "email" | "webhook" | "omni_crm" | "cloud_whatsapp" | "workflow" | "google_sheets" | "slack" | "salesforce" | "hubspot" | "zoho_bigin";
+            recipients?: string[];
+            url?: string;
+            phone_number_id?: number | null;
+            template_id?: number | null;
+            template_variables?: {
+                [key: string]: unknown;
+            }[] | null;
+            templates?: {
+                [key: string]: unknown;
+            }[] | null;
+            workflow_id?: number | null;
+            /** @description The connected account the action delivers through. */
+            integration_id?: number | null;
+            spreadsheet_id?: string | null;
+            spreadsheet_name?: string | null;
+            worksheet_name?: string | null;
+            channel_id?: string | null;
+            channel_name?: string | null;
+            object_name?: string | null;
+            create_call_log?: boolean;
+            update_contact?: boolean;
+            create_contact?: boolean;
+            action?: string | null;
+            match_field?: string | null;
+            log_call?: boolean;
+            add_note?: boolean;
+            include?: string[];
+            extracted_variables?: components["schemas"]["ExtractedVariable"][];
+            trigger_call_statuses?: string[];
+        };
         /** @description Settings every post-call channel shares. */
         PostCallActionCommon: {
             enabled?: boolean;
@@ -7453,6 +6391,31 @@ export interface components {
              *     (`completed`, `voicemail_detected`).
              */
             trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+        };
+        PostCallActionError: {
+            /** @description Machine-readable error code. */
+            error?: string;
+            /** @description What was wrong with the request. */
+            error_description?: string;
+        };
+        /** @description A post-call action sent with a call that was dropped, and why. */
+        PostCallActionIgnored: {
+            /**
+             * @description The channel the item belonged to (`email`, `webhook`, or the unsupported name you sent). `null` when the whole key was ignored.
+             * @example webhook
+             */
+            channel?: null | string;
+            /**
+             * @description Why the item was dropped. `invalid_directive` means
+             *     `__post_call_actions` was not an object with `email` and/or
+             *     `webhook` (a string, list, number, null or empty object); its
+             *     `channel` is `null` and the agent's own post-call actions run.
+             * @example invalid_url
+             * @enum {string}
+             */
+            code?: "invalid_url" | "disabled" | "no_recipients" | "unsupported_channel" | "duplicate_variable" | "unsupported_route" | "invalid_directive";
+            /** @example Webhook URL must point to an address reachable from the internet. Local and private network addresses cannot receive your call data. If you are testing locally, use a tunnel URL instead. */
+            message?: string;
         };
         /**
          * @description One post-call action. `type` picks the channel; send the fields of
@@ -7887,6 +6850,16 @@ export interface components {
             rate_per_whatsapp_message?: string;
             extra_concurrent_call_per_month?: string;
         };
+        Provider: {
+            id?: number;
+            name?: string;
+            /** @description Brand of the underlying service (e.g. `openai` for LLMs). `false` when not set. */
+            provider_name?: string | boolean;
+            is_premium?: boolean;
+            /** @enum {string} */
+            service_type?: "LLM" | "STT" | "TTS";
+            is_active?: boolean;
+        };
         /**
          * @description Reseller-managed dashboard menu access flags. Each property is
          *     a boolean toggle for a feature area in the child user's
@@ -7930,6 +6903,53 @@ export interface components {
             /** @description Address your clients' emails are sent from. */
             from_email?: string;
         };
+        /** @description Your brand and custom email server state. The SMTP password is never returned. */
+        ResellerIdentityState: {
+            success?: boolean;
+            /** @description Whether this account may hold a brand. When `false`, every write returns `403`. */
+            can_use_brand_identity?: boolean;
+            /** @description Whether this account may send clients' emails through its own email server. */
+            can_use_custom_smtp?: boolean;
+            /** @description `false` until the first save. */
+            has_identity?: boolean;
+            /** @description The saved brand. Empty until the first save. Other branding keys can appear. */
+            identity?: {
+                platform_name?: string;
+                company_name?: string;
+                logo_url?: string;
+                primary_color?: string;
+                real_email?: string;
+            } & {
+                [key: string]: unknown;
+            };
+            smtp?: {
+                /** @description A server is saved. */
+                configured?: boolean;
+                /** @description Clients' emails go out through the saved server now. */
+                active?: boolean;
+                host?: string;
+                port?: number;
+                username?: string;
+                /** @enum {string} */
+                encryption?: "starttls" | "ssl" | "none";
+                from_email?: string;
+            };
+        };
+        ResellerMarkup: {
+            /** @example 42 */
+            id?: number;
+            /**
+             * @description The client the markup covers. `null` means every client of yours.
+             * @example null
+             */
+            organization_id?: number | null;
+            product?: components["schemas"]["ResellerMarkupProduct"];
+            /**
+             * @description Percent added to your own price.
+             * @example 20
+             */
+            percent?: number;
+        };
         /**
          * @description What the markup applies to.
          *
@@ -7941,6 +6961,216 @@ export interface components {
          * @enum {string}
          */
         ResellerMarkupProduct: "telephony_outbound" | "telephony_inbound" | "phone_number" | "concurrency";
+        /** @description The price you pay for each product, before any markup. */
+        ResellerOwnPrices: {
+            /** @description Your outbound telephony rate. `null` when you pay each call's own rate. */
+            telephony_outbound?: {
+                /** @example 0.01 */
+                per_minute?: number;
+                /** @example USD */
+                currency?: string;
+            } | null;
+            /** @description Your inbound telephony rate. `null` when you pay each call's own rate. */
+            telephony_inbound?: {
+                /** @example 0.01 */
+                per_minute?: number;
+                /** @example USD */
+                currency?: string;
+            } | null;
+            /** @description The lowest monthly rent you pay for a phone number. */
+            phone_number?: {
+                /** @example 2 */
+                per_month?: number;
+                /** @example USD */
+                currency?: string;
+                /** @description `true` when carriers charge different rents, so the figure is the lowest. */
+                varies?: boolean;
+            } | null;
+            /** @description What you pay for each extra concurrent call, per month. */
+            concurrency?: {
+                /** @example 5 */
+                per_month?: number;
+                /** @example USD */
+                currency?: string;
+            };
+        };
+        /**
+         * @description One line of a client's calls in a period. Each breakdown names its line
+         *     by one key: `day`, `agent_id`, `campaign_id`, `phone_number` or
+         *     `direction`.
+         */
+        ResellerUsageRow: {
+            /** Format: date */
+            day?: string;
+            agent_id?: number | null;
+            campaign_id?: number | null;
+            phone_number?: string;
+            direction?: string;
+            /** @description The agent, campaign, number or direction. Not on `by_day` lines. */
+            name?: string;
+            calls?: number;
+            /** @description Billable Voice AI minutes. */
+            minutes?: number;
+            /** @description Voice AI spend. */
+            amount?: number;
+            telephony_minutes?: number;
+            telephony_amount?: number;
+            total_amount?: number;
+        };
+        SessionError: {
+            /** @description Machine-readable error code. */
+            error?: string;
+            /** @description Human-readable explanation. */
+            error_description?: string;
+            /**
+             * @description Stable, specific reason. Present on the newer endpoints (Voice
+             *     cloning, WhatsApp); older endpoints return only `error`.
+             */
+            code?: string;
+            /**
+             * @description Correlates this response with the server log. Present alongside
+             *     `code`. Also sent as the `X-Request-Id` header.
+             */
+            request_id?: string;
+        };
+        /**
+         * @description One carrier in a region: a network you can buy numbers from, with its
+         *     own stock and its own identity verification.
+         */
+        ShopCarrier: {
+            /**
+             * @description How you address this carrier. Stable across a rename, so it is safe to store.
+             * @example carrier-1
+             */
+            carrier?: string;
+            /**
+             * @description Display name for the carrier.
+             * @example Carrier 1
+             */
+            label?: string;
+            /**
+             * @description What this carrier stocks, so you can tell them apart.
+             * @example Landline numbers, 80 series.
+             */
+            description?: string;
+            /** @description Whether a client must complete this carrier's verification before buying on it. */
+            kyc_required?: boolean;
+            /**
+             * @description `true` while this carrier is not taking orders. It is still
+             *     named, so a stored name keeps resolving; buy on the other one
+             *     meanwhile.
+             */
+            unavailable?: boolean;
+            /** @description Short reason, when the carrier is unavailable. `null` otherwise. */
+            unavailable_note?: string | null;
+            /**
+             * @description `true` while this carrier is not accepting new identity
+             *     verification. Its numbers stay on sale, and clients already
+             *     verified with it can still buy. Everyone else can verify and buy
+             *     on another carrier of the region, or try again later.
+             */
+            kyc_paused?: boolean;
+        };
+        /** @description A test simulation for an agent. */
+        Simulation: {
+            /** @example 772 */
+            id?: number;
+            name?: string;
+            /** @description The agent under test. */
+            bot_id?: {
+                id?: number;
+                name?: string;
+            };
+            /** @enum {string} */
+            status?: "Draft" | "Pending" | "In Progress" | "Calculating Summary" | "Completed" | "Stopped";
+            number_of_call_to_make?: number;
+            concurrent_call_count?: number;
+            max_call_duration_in_minutes?: number;
+            /** @description Scenario records attached to this simulation. */
+            scenarios_ids?: {
+                [key: string]: unknown;
+            }[];
+            what_went_wrong?: string | boolean;
+            suggestions_for_improvement?: string | boolean;
+            prompt_suggestion?: string | boolean;
+            is_auto_prompt_suggestions_applied?: boolean;
+            how_many_scenario_to_generate?: number;
+            summary?: string | boolean;
+            analyticsData?: {
+                Positive?: number;
+                Negative?: number;
+                Neutral?: number;
+            };
+            total_simulation_remaining_records?: number;
+            total_simulation_in_progress_records?: number;
+            total_simulation_finished_records?: number;
+            total_records?: number;
+            /**
+             * @description Single-element array containing the progress percentage (0-100). Quirky shape preserved for backwards compatibility.
+             * @example [
+             *       0
+             *     ]
+             */
+            progress?: number[];
+            simulation_call_recording?: {
+                [key: string]: unknown;
+            }[];
+            can_stop?: boolean;
+            active_calls_count?: number;
+            /** @example 05/06/2026 13:31:54 */
+            create_date?: string;
+        };
+        SupportCase: {
+            case_number: string;
+            title: string;
+            description: string;
+            /** @enum {string} */
+            type: "bug" | "feature_request";
+            /**
+             * @description You file with `critical`, `high` or `medium`; support may set `low`.
+             * @enum {string}
+             */
+            priority: "critical" | "high" | "medium" | "low";
+            status: string;
+            status_label: string;
+            /** Format: date-time */
+            created_at: string;
+            messages: {
+                /** Format: date-time */
+                date?: string;
+                author?: string;
+                body?: string;
+                from_customer?: boolean;
+                from_support?: boolean;
+            }[];
+        };
+        Voice: {
+            id?: null | number;
+            name?: string;
+            display_name?: string;
+            service?: string;
+            /** Format: uri */
+            sample_url?: string;
+            tags?: string[];
+            /** @description Origin marker (e.g. `external` for community voices). */
+            source?: string;
+            /** @description Identifier on the upstream provider. */
+            external_id?: string;
+            description?: string;
+            /** @description The voice's gender, such as `female` or `male`, or null when not set. */
+            gender?: null | string;
+            /** @description Languages this voice is recommended for, by display name. Empty for a voice that is not featured. */
+            featured_languages?: string[];
+        };
+        /** @description A single voice's metadata. */
+        VoiceDetail: {
+            id?: null | number;
+            name?: string;
+            display_name?: string;
+            service?: string;
+            /** Format: uri */
+            sample_url?: string;
+        };
         /** @description Welcome prompts and commands customers see when they open a chat (Meta Cloud numbers only). */
         WhatsappAutomation: {
             /** @description Up to 4 welcome prompts a customer can tap to start. */
@@ -7951,6 +7181,150 @@ export interface components {
                 name: string;
                 description: string;
             }[];
+        };
+        /** @description One condition for turning calling on. */
+        WhatsappCallingCheck: {
+            /**
+             * @description The check's name, such as `needs_registration`, `replies_off`,
+             *     `no_agent`, `limit_below_2k`, `sip_enabled` or `quality_low`.
+             */
+            code?: string;
+            ok?: boolean;
+            /** @description When true, this check must pass before calling can be turned on. */
+            blocking?: boolean;
+            title?: string;
+            /** @description What to do to make it pass. */
+            fix?: string;
+            doc_url?: string;
+        };
+        /** @description Whether calling is on for this number, and whether it can be turned on. */
+        WhatsappCallingSettings: {
+            /** @description Calling is included in your plan and your role. */
+            available?: boolean;
+            /** @enum {string} */
+            status?: "enabled" | "disabled" | "not_set";
+            /** @description Every blocking check passes, so calling can be turned on now. */
+            can_enable?: boolean;
+            checks?: components["schemas"]["WhatsappCallingCheck"][];
+            checked_at?: string;
+        };
+        WhatsappCallingUpdate: {
+            /** @example Calling turned on. */
+            message?: string;
+            /** @enum {string} */
+            status?: "enabled" | "disabled";
+            checks?: components["schemas"]["WhatsappCallingCheck"][];
+        };
+        WhatsappCampaign: {
+            id?: number;
+            name?: string;
+            /** @enum {string} */
+            status?: "draft" | "scheduled" | "in_progress" | "paused" | "completed" | "failed" | "cancelled";
+            /**
+             * @description Why it paused, or null. Only `human` waits for you; the rest resume on their own.
+             * @enum {string|null}
+             */
+            pause_reason?: "human" | "balance" | "channel_down" | "monthly_limit" | null;
+            /** @enum {string} */
+            campaign_mode?: "broadcast" | "broadcast_reply";
+            /** @enum {string} */
+            send_mode?: "review" | "on_arrival";
+            /** @enum {string} */
+            data_source?: "csv" | "webhook";
+            is_dynamic?: boolean;
+            phone_number_id?: number;
+            template?: {
+                id?: number;
+                name?: string;
+            } | null;
+            /** @description The agent that answers replies, when one is attached. */
+            agent_id?: number | null;
+            /** @description Template field to contact field or static text. */
+            variable_mapping?: {
+                [key: string]: unknown;
+            };
+            counts?: {
+                total?: number;
+                sent?: number;
+                delivered?: number;
+                read?: number;
+                replied?: number;
+                failed?: number;
+                skipped?: number;
+                opted_out?: number;
+            };
+            /** @description This number reports delivery and read receipts, so the rates are real. */
+            receipts_reported?: boolean;
+            /** @description Delivered as a percentage of sent. Null when receipts are not reported. */
+            delivery_rate?: number | null;
+            /** @description Read as a percentage of delivered. Null when receipts are not reported. */
+            read_rate?: number | null;
+            /** @description Replied as a percentage of sent. */
+            reply_rate?: number;
+            /** @description What the campaign cost so far. Null without billing access. */
+            spend?: {
+                amount?: number;
+                /** @example USD */
+                currency?: string;
+            } | null;
+            created_at?: string | null;
+        };
+        /** @description Added to `getWhatsappCampaign` only. */
+        WhatsappCampaignAnalytics: {
+            pending?: number;
+            /** @description Failed contacts, grouped by reason, biggest group first. */
+            failures?: {
+                /**
+                 * @description The failure reason, such as `window_closed`, `undeliverable`,
+                 *     `rate_limited`, `provider_rejected`, `opted_out`,
+                 *     `session_down`, `our_validation` or `missing_value`.
+                 */
+                category?: string;
+                count?: number;
+            }[];
+            /** @description The same figures split by `csv` and `webhook`. A source with no contacts is absent. */
+            by_source?: {
+                [key: string]: {
+                    total?: number;
+                    pending?: number;
+                    sent?: number;
+                    delivered?: number;
+                    read?: number;
+                    replied?: number;
+                    failed?: number;
+                    skipped?: number;
+                    opted_out?: number;
+                    delivery_rate?: number | null;
+                    read_rate?: number | null;
+                };
+            };
+        };
+        WhatsappCampaignContact: {
+            id?: number;
+            /** @example +15551234567 */
+            phone_number?: string;
+            name?: string | null;
+            /** @enum {string} */
+            data_source?: "csv" | "webhook";
+            /**
+             * @description A skipped contact has `status` `failed` and a `skipped_reason`.
+             * @enum {string}
+             */
+            status?: "pending" | "sent" | "delivered" | "read" | "replied" | "failed" | "opted_out";
+            /**
+             * @description Set when the contact was skipped because a person owns the conversation.
+             * @enum {string|null}
+             */
+            skipped_reason?: "human_handling" | null;
+            opted_out?: boolean;
+            wa_message_id?: string | null;
+            sent_at?: string | null;
+            delivered_at?: string | null;
+            read_at?: string | null;
+            failure?: {
+                code?: string | null;
+                reason?: string | null;
+            } | null;
         };
         /**
          * @description One contact. `phone_number` is required. Any other key is kept on the
@@ -7964,6 +7338,90 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** @description What happened to each contact you sent. */
+        WhatsappContactImportResult: {
+            imported?: number;
+            skipped_invalid?: number;
+            skipped_duplicate?: number;
+            total_submitted?: number;
+            /** @description One entry per contact that was accepted or already existed. */
+            contacts?: {
+                index?: number;
+                contact_id?: number;
+                duplicate?: boolean;
+            }[];
+            /** @description One entry per contact that was skipped. */
+            errors?: {
+                index?: number;
+                error?: string;
+            }[];
+        };
+        WhatsappConversation: {
+            /**
+             * @description The conversation id, `{number id}-{customer phone digits}`.
+             * @example 412-15551234567
+             */
+            id?: string;
+            phone_number_id?: number;
+            /** @example +15551234567 */
+            customer_phone?: string;
+            /** @description The customer's WhatsApp profile name, when set. */
+            customer_name?: string | null;
+            /** @description The newest message in the conversation. */
+            last_message?: {
+                preview?: string;
+                /** @description The message type, such as `text`, `image` or `template`. */
+                type?: string;
+                /** @enum {string} */
+                sender?: "customer" | "agent" | "person";
+                timestamp?: string;
+                status?: components["schemas"]["WhatsappMessageStatus"];
+            };
+            last_message_at?: string | null;
+            /** @description Customer messages you have not read yet. */
+            unread_count?: number;
+            message_count?: number;
+            ownership?: components["schemas"]["WhatsappOwnership"];
+            /** @description Whether the 24-hour window is open. Null when the number does not enforce it. */
+            window_open?: boolean | null;
+            /** @description When the 24-hour window closes. Null when there is no window. */
+            window_expires_at?: string | null;
+            /** @description A failed outbound message is newer than the last successful one. */
+            has_failed?: boolean;
+            /** @description The customer has opted out of messages from this number. */
+            opted_out?: boolean;
+            /** @description The broadcast this conversation came from, when it did. */
+            campaign?: {
+                id?: number;
+                name?: string;
+            } | null;
+        };
+        /**
+         * @description The error envelope for every WhatsApp route. Some errors add keys:
+         *     `fields` (the template parameters a send still needs), `ref` (a
+         *     500's support reference) and `failed` (on `import_failed`).
+         */
+        WhatsappError: {
+            /** @description Machine-readable category, such as `invalid_request`. */
+            error?: string;
+            /** @description Human-readable explanation. */
+            error_description?: string;
+            /** @description Stable, specific reason, such as `window_closed`. */
+            code?: string;
+            /** @description Correlates this response with the server log. Also sent as the `X-Request-Id` header. */
+            request_id?: string;
+            /** @description On a template send missing parameters (`missing_fields`), the field keys you still need. */
+            fields?: string[];
+            /** @description On a `500`, the reference to quote to support. */
+            ref?: string;
+            /** @description On `import_failed`, each number and why it could not be connected. */
+            failed?: components["schemas"]["WhatsappImportFailure"][];
+        };
+        WhatsappImportFailure: {
+            phone_number_id?: string;
+            /** @example This WhatsApp number is already connected to another account. Disconnect it there first, then import it again. Contact support if you cannot access that account. */
+            message?: string;
+        };
         WhatsappImportRequest: {
             /** @description Your WhatsApp Business Account id, from WhatsApp Manager. */
             waba_id: string;
@@ -7973,6 +7431,452 @@ export interface components {
             phone_number_ids: string[];
             /** @description Your Meta app's secret. Turns on replies. Stored, never returned. */
             app_secret?: string;
+        };
+        WhatsappInsightsSummary: {
+            conversations?: number;
+            received?: number;
+            sent?: number;
+            reply_rate?: number | null;
+            delivered_rate?: number | null;
+            read_rate?: number | null;
+            failed_rate?: number | null;
+        };
+        /** @description An uploaded file, ready to send by its `media_id`. */
+        WhatsappMediaUpload: {
+            media_id?: string;
+            /** @enum {string} */
+            type?: "image" | "document";
+            mime?: string;
+            filename?: string;
+            size?: number;
+            /** @description When the `media_id` stops working. It lasts 24 hours. */
+            expires_at?: string;
+        };
+        WhatsappMessage: {
+            id?: number;
+            conversation_id?: string;
+            /** @description The message's id at WhatsApp, when there is one. */
+            wa_message_id?: string | null;
+            /** @enum {string} */
+            sender?: "customer" | "agent" | "person";
+            /**
+             * @description The message type: `text`, `image`, `video`, `audio`, `document`,
+             *     `template`, `reaction`, `interactive`, `location`, `contacts`,
+             *     `call` or `other`.
+             */
+            type?: string;
+            text?: string | null;
+            caption?: string | null;
+            profile_name?: string | null;
+            /** @description The workflow that sent it, when a workflow did. */
+            sent_by_workflow?: string | null;
+            timestamp?: string;
+            status?: components["schemas"]["WhatsappMessageStatus"];
+            /** @description The message this one quotes, when it quotes one. */
+            reply_to?: {
+                wa_message_id?: string;
+                preview?: string | null;
+                /** @enum {string|null} */
+                sender?: "customer" | "agent" | "person" | null;
+            } | null;
+            reactions?: {
+                emoji?: string;
+                /** @enum {string} */
+                sender?: "customer" | "agent" | "person";
+                timestamp?: string;
+            }[];
+            /** @description Media details, when the message carries a file. It holds no download link. */
+            media?: {
+                mime?: string | null;
+                filename?: string | null;
+                size?: number | null;
+                /** @enum {string} */
+                fetch_status?: "done" | "pending" | "failed";
+            } | null;
+            /** @description Voice note details, when the message is one. */
+            voice?: {
+                duration_seconds?: number | null;
+                transcript?: string | null;
+            } | null;
+            location?: {
+                lat?: number | null;
+                lng?: number | null;
+                name?: string | null;
+                address?: string | null;
+                map_url?: string;
+            } | null;
+            contacts?: {
+                name?: string | null;
+                phones?: string[];
+            }[] | null;
+            interactive?: {
+                title?: string | null;
+            } | null;
+            /** @description The template this message sent, when it is a template message. */
+            template?: {
+                id?: number;
+                name?: string;
+            } | null;
+            /** @description Why a send failed, present only when `status` is `failed`. */
+            failure?: {
+                /** @description The provider's failure code, when there is one, such as Meta's `131049` (stored when the failure happened, so it doesn't depend on the reason's wording). */
+                code?: string | null;
+                reason?: string | null;
+                /**
+                 * @description Whether sending the same message again may work. `false` when
+                 *     the message may already have been delivered.
+                 */
+                retryable?: boolean;
+            } | null;
+            /** @description What this send cost, when it has been charged. */
+            charged?: {
+                amount?: number;
+                currency?: string;
+            } | null;
+        };
+        WhatsappMessageDetail: {
+            id?: number;
+            conversation_id?: string;
+            /** @description The message's id at WhatsApp, when there is one. */
+            wa_message_id?: string | null;
+            /** @enum {string} */
+            sender?: "customer" | "agent" | "person";
+            /**
+             * @description The message type: `text`, `image`, `video`, `audio`, `document`,
+             *     `template`, `reaction`, `interactive`, `location`, `contacts`,
+             *     `call` or `other`.
+             */
+            type?: string;
+            text?: string | null;
+            caption?: string | null;
+            profile_name?: string | null;
+            /** @description The workflow that sent it, when a workflow did. */
+            sent_by_workflow?: string | null;
+            timestamp?: string;
+            status?: components["schemas"]["WhatsappMessageStatus"];
+            /** @description The message this one quotes, when it quotes one. */
+            reply_to?: {
+                wa_message_id?: string;
+                preview?: string | null;
+                /** @enum {string|null} */
+                sender?: "customer" | "agent" | "person" | null;
+            } | null;
+            reactions?: {
+                emoji?: string;
+                /** @enum {string} */
+                sender?: "customer" | "agent" | "person";
+                timestamp?: string;
+            }[];
+            /** @description Media details, when the message carries a file. It holds no download link. */
+            media?: {
+                mime?: string | null;
+                filename?: string | null;
+                size?: number | null;
+                /** @enum {string} */
+                fetch_status?: "done" | "pending" | "failed";
+            } | null;
+            /** @description Voice note details, when the message is one. */
+            voice?: {
+                duration_seconds?: number | null;
+                transcript?: string | null;
+            } | null;
+            location?: {
+                lat?: number | null;
+                lng?: number | null;
+                name?: string | null;
+                address?: string | null;
+                map_url?: string;
+            } | null;
+            contacts?: {
+                name?: string | null;
+                phones?: string[];
+            }[] | null;
+            interactive?: {
+                title?: string | null;
+            } | null;
+            /** @description The template this message sent, when it is a template message. */
+            template?: {
+                id?: number;
+                name?: string;
+            } | null;
+            /** @description Why a send failed, present only when `status` is `failed`. */
+            failure?: {
+                /** @description The provider's failure code, when there is one, such as Meta's `131049` (stored when the failure happened, so it doesn't depend on the reason's wording). */
+                code?: string | null;
+                reason?: string | null;
+                /**
+                 * @description Whether sending the same message again may work. `false` when
+                 *     the message may already have been delivered.
+                 */
+                retryable?: boolean;
+            } | null;
+            /** @description What this send cost, when it has been charged. */
+            charged?: {
+                amount?: number;
+                currency?: string;
+            } | null;
+            /** @description The delivery steps of this message, oldest first. */
+            timeline?: {
+                /** @enum {string} */
+                status?: "received" | "accepted" | "sent" | "delivered" | "read" | "failed";
+                at?: string | null;
+            }[];
+        };
+        /**
+         * @description `received` is an inbound customer message. The rest are outbound, in
+         *     order: `pending`, `sent`, `delivered`, `read`, or `failed`.
+         * @enum {string}
+         */
+        WhatsappMessageStatus: "pending" | "sent" | "delivered" | "read" | "received" | "failed";
+        WhatsappNumber: {
+            /** @example 412 */
+            id?: number;
+            /** @example +15551234567 */
+            phone_number?: string;
+            /**
+             * @description Who carries the number. `meta` is the WhatsApp Cloud API.
+             * @enum {string}
+             */
+            provider?: "meta" | "twilio" | "sensibot" | "interakt";
+            /** @description The label you gave the number. */
+            name?: string | null;
+            /**
+             * @description `active` can send. `restricted` is limited by WhatsApp.
+             *     `disconnected` is missing its credentials, so it cannot send.
+             * @enum {string}
+             */
+            status?: "active" | "restricted" | "disconnected";
+            /** @description WhatsApp's own restriction on the account, when there is one. */
+            account_restriction?: string | null;
+            /** @description The agent that answers this number, when one is attached. */
+            agent_id?: number | null;
+            /** @description WhatsApp's quality rating. Meta numbers only. */
+            quality_rating?: string | null;
+            /** @description How many customers you can start chats with in 24 hours. Meta numbers only. */
+            messaging_limit?: string | null;
+            capabilities?: components["schemas"]["WhatsappNumberCapabilities"];
+        };
+        /** @description What this number can send, and how its delivery status is learned. */
+        WhatsappNumberCapabilities: {
+            /** @description The message types this number can send. Always includes `text`. */
+            types?: ("text" | "template" | "image" | "document")[];
+            /** @description Supports quoted replies, read receipts, typing and reactions. */
+            reply_to?: boolean;
+            /** @description Free-form sends are refused outside the 24-hour window. True on WhatsApp Cloud numbers. */
+            window_enforced?: boolean;
+            /**
+             * @description How sent status is learned. `push` is a webhook, `polled` is a periodic read, `none` is not at all.
+             * @enum {string}
+             */
+            delivery_status?: "push" | "polled" | "none";
+            /** @description Templates can be pulled from the provider with `syncWhatsappTemplates`. */
+            template_sync?: boolean;
+            /** @description Templates can be created with `createWhatsappTemplate` and deleted with `deleteWhatsappTemplate`. Direct Meta numbers only. */
+            template_create?: boolean;
+        };
+        WhatsappNumberInsights: {
+            period?: {
+                days?: number;
+                /** Format: date-time */
+                start?: string;
+                /** Format: date-time */
+                end?: string;
+                tz?: string;
+            };
+            /** @description Whether the provider reports delivery and read receipts. */
+            reported?: boolean;
+            summary?: components["schemas"]["WhatsappInsightsSummary"];
+            previous?: components["schemas"]["WhatsappInsightsSummary"];
+            series?: {
+                /** Format: date */
+                day?: string;
+                received?: number;
+                sent?: number;
+                read_rate?: number | null;
+            }[];
+            /** @description Failures by reason, worst first, plus `quality_low` when Meta rates the number yellow or red. */
+            attention?: {
+                code?: string;
+                count?: number;
+            }[];
+            details?: {
+                agent?: {
+                    answered?: number;
+                    by_person?: number;
+                    takeovers?: number;
+                    skipped_human?: number;
+                    voice_notes?: number;
+                    reply_time_median_s?: number | null;
+                };
+                delivery?: {
+                    time_to_read_median_s?: number | null;
+                };
+                spend?: {
+                    total?: number;
+                    per_conversation?: number | null;
+                } | null;
+                templates?: {
+                    id?: number;
+                    name?: string;
+                    sent?: number;
+                    read?: number | null;
+                    replied?: number;
+                }[];
+            };
+            health?: {
+                quality_rating?: string | null;
+                /** Format: date-time */
+                since?: string;
+                messaging_limit?: string | null;
+            } | null;
+        };
+        WhatsappNumberSettings: {
+            id?: number;
+            name?: string | null;
+            /** @description Whether the agent answers customers' messages. */
+            agent_replies?: boolean;
+            /** @description The workflow that takes customers' media on this number. */
+            inbound_workflow?: {
+                workflow_id?: number;
+                name?: string;
+                published?: boolean;
+            } | null;
+            touches?: {
+                /** @description Whether this number's provider can use touches. */
+                supported?: boolean;
+                typing?: boolean;
+                quote?: boolean;
+                react?: boolean;
+                buttons?: boolean;
+                /** @description Present only where voice replies are offered. */
+                voice?: boolean;
+                /** @description Which touches this number can turn on. */
+                available?: {
+                    [key: string]: boolean;
+                };
+                /** @description The voice note rate, where voice replies are offered. */
+                voice_billing?: {
+                    [key: string]: unknown;
+                };
+            };
+            automation?: components["schemas"]["WhatsappAutomation"] | null;
+        };
+        WhatsappOptOut: {
+            id?: number;
+            phone_number_id?: number;
+            /** @example +15551234567 */
+            customer?: string;
+            /**
+             * @description How the opt-out happened. `instructed_keyword` and
+             *     `template_stop_button` are the customer's own and only they can
+             *     lift them. `meta_marketing_optout` is a marketing choice made in
+             *     WhatsApp. `manual` is one you added.
+             * @enum {string}
+             */
+            source?: "instructed_keyword" | "template_stop_button" | "meta_marketing_optout" | "manual";
+            active?: boolean;
+            opted_out_at?: string | null;
+            /** @description When a lifted opt-out was lifted. */
+            opted_in_at?: string | null;
+            note?: string | null;
+            /**
+             * @description The id this opt-out had before December 2026, when opt-out ids
+             *     changed. Lifting by it still works; use `id` from now on.
+             */
+            previous_id?: number | null;
+        };
+        /** @description Who is answering this conversation. */
+        WhatsappOwnership: {
+            /**
+             * @description `person` means a human took it over. `agent` means the AI answers.
+             * @enum {string}
+             */
+            owner?: "person" | "agent";
+            paused?: boolean;
+        };
+        WhatsappPreviewNumber: {
+            /** @description Meta's id for the number. Pass it in `phone_number_ids`. */
+            phone_number_id?: string;
+            /** @example +1 555-123-4567 */
+            display_phone_number?: string;
+            /** @description The display name on WhatsApp. */
+            name?: string | null;
+            /** @description Meta's connection status, such as `CONNECTED` or `PENDING`. */
+            status?: string | null;
+            /** @description `AVAILABLE`, `LIMITED` or `BLOCKED`. */
+            can_send_message?: string | null;
+            quality_rating?: string | null;
+            name_status?: string | null;
+            code_verification_status?: string | null;
+            platform_type?: string | null;
+            is_on_biz_app?: boolean | null;
+            /** @description The number is on the WhatsApp Business app, not the Cloud API. Its sends fail until it moves. */
+            needs_migration?: boolean;
+            /** @description The number is verified but not registered with the Cloud API. Its sends fail until it is. */
+            needs_registration?: boolean;
+            /** @description A short reason when the number is not ready, otherwise empty. */
+            reason?: string;
+            /** @description Already connected to your account. Connecting again updates it. */
+            already_imported?: boolean;
+            /** @description Connected to another account, so connecting it is refused. */
+            connected_elsewhere?: boolean;
+        };
+        WhatsappTemplate: {
+            id?: number;
+            name?: string;
+            /** @description Language code as WhatsApp returns it. */
+            language?: string | null;
+            /** @enum {string|null} */
+            category?: "UTILITY" | "MARKETING" | "AUTHENTICATION" | null;
+            /**
+             * @description Review status as the provider returns it, lower-cased. A send
+             *     accepts only `approved`.
+             */
+            status?: string | null;
+            /** @description Why WhatsApp rejected it, when it did. */
+            rejected_reason?: string | null;
+            body_preview?: string;
+            /** @description The template's header, or null when it has none. */
+            header?: {
+                /** @description Header format, such as `TEXT`, `IMAGE`, `VIDEO` or `DOCUMENT`. */
+                type?: string;
+                /** @description A media file is stored on the header. */
+                has_file?: boolean;
+            } | null;
+            /** @description The values you fill in when you send this template. */
+            fields?: components["schemas"]["WhatsappTemplateField"][];
+            buttons?: components["schemas"]["WhatsappTemplateButton"][];
+            /** @description When a sync of this number last pulled this template from the provider. `null` until the number is synced again; editing a template doesn't change it. */
+            synced_at?: string | null;
+        };
+        /** @description One button on this template. Only the keys the button has are present. */
+        WhatsappTemplateButton: {
+            /** @description Button type, such as `URL`, `QUICK_REPLY` or `PHONE_NUMBER`. */
+            type?: string;
+            text?: string;
+            url?: string;
+            phone_number?: string;
+        };
+        /** @description One value a send must provide for this template. */
+        WhatsappTemplateField: {
+            /** @description The field name to send under `template.params`. */
+            key?: string;
+            /** @description A human name for the field. */
+            label?: string;
+            /**
+             * @description `text` is a body or text-header value. `url` is a URL button suffix.
+             * @enum {string}
+             */
+            kind?: "text" | "url";
+            required?: boolean;
+            example?: string | null;
+        };
+        WhatsappTemplateSyncResult: {
+            /** @description How many templates the provider listed. */
+            count?: number | null;
+            /** @description Templates the provider no longer lists but that a campaign still uses, so they were not deleted. */
+            kept?: string[];
+            synced_at?: string;
         };
         /**
          * @description Reply touches to turn on or off; send only the ones to change. Meta
@@ -7989,6 +7893,104 @@ export interface components {
             buttons?: boolean;
             /** @description Let the agent reply with voice notes. Billed per second of audio; needs `acknowledge_voice_charges`. */
             voice?: boolean;
+        };
+        Workflow: {
+            id?: number;
+            name?: string;
+            /**
+             * @description `draft`: never published. `active`: the published version is live. `paused`: published but turned off.
+             * @enum {string}
+             */
+            status?: "draft" | "active" | "paused";
+            published_version_id?: number | null;
+            /** @description Set when the workflow takes a webhook trigger. */
+            webhook_url?: string | null;
+            draft?: components["schemas"]["WorkflowDraft"] | null;
+        };
+        /** @description The editable version of a workflow. */
+        WorkflowDraft: {
+            version_id?: number;
+            /** @description Send this back in `editWorkflow`. It changes on every edit, including edits made in the dashboard. */
+            revision?: string;
+            nodes?: components["schemas"]["WorkflowNode"][];
+            edges?: components["schemas"]["WorkflowEdge"][];
+        };
+        WorkflowEdge: {
+            /** @description Id of the node the edge starts at. */
+            from?: string;
+            /** @description Id of the node the edge ends at. */
+            to?: string;
+            /** @description The output of the `from` node. `default` for a plain edge. */
+            handle?: string;
+        };
+        /**
+         * @description The v1 error envelope. Some errors add keys: `errors` (validation
+         *     issues), `op_index` and `hint` (a refused op), `revision` (the current
+         *     revision after a conflict).
+         */
+        WorkflowError: {
+            /** @description Machine-readable error code, such as `revision_conflict`. */
+            error?: string;
+            /** @description Human-readable explanation. */
+            error_description?: string;
+            /** @description Stable, specific reason. Present on 400 errors and auth errors. */
+            code?: string;
+            /** @description Correlates this response with the server log. Also sent as the `X-Request-Id` header. */
+            request_id?: string;
+            /** @description On `validation_failed`, the issues that blocked the request. */
+            errors?: components["schemas"]["WorkflowIssue"][];
+            /** @description On `invalid_op`, the zero-based position of the op that failed. */
+            op_index?: number;
+            /** @description On `invalid_op`, what to do next. */
+            hint?: string;
+            /** @description On `revision_conflict`, the current revision of the draft. */
+            revision?: string;
+        };
+        WorkflowExecution: {
+            id?: number;
+            /** @enum {string} */
+            state?: "running" | "waiting" | "completed" | "failed" | "cancelled";
+            /** @description True for a run started by `testWorkflow`. */
+            test?: boolean;
+            steps?: components["schemas"]["WorkflowExecutionStep"][];
+        };
+        WorkflowExecutionStep: {
+            /** @description Id of the node. */
+            node?: string;
+            /** @description Step result, such as `success`, `error` or `waiting_time`. */
+            status?: string;
+            error?: string | null;
+            /**
+             * @description Set when the step got an HTTP error back but went on, for example a Custom API
+             *     call that got HTTP 404 while "fail on non-2xx" is off.
+             */
+            warning?: string | null;
+            /** @description What the node produced. */
+            output?: unknown;
+        };
+        WorkflowExecutionSummary: {
+            id?: number;
+            /** @enum {string} */
+            state?: "running" | "waiting" | "completed" | "failed" | "cancelled";
+            /** @description True for a run started by `testWorkflow`. */
+            test?: boolean;
+            /** @description The call that started the run, if a call did. */
+            call_sid?: string | null;
+            /** @description When the run started (UTC). */
+            started_at?: string;
+            /** @description When the run last changed (UTC). */
+            updated_at?: string;
+            /** @description The id of the first step that failed. */
+            failed_node?: string | null;
+            /** @description That step's error. */
+            error?: string | null;
+            /** @description The id of the first step that got an HTTP error back but went on. */
+            warning_node?: string | null;
+            /**
+             * @description Why that step needs a look, for example a Custom API call that got HTTP 404.
+             *     The run still reads completed when "fail on non-2xx" is off.
+             */
+            warning?: string | null;
         };
         /**
          * @description A complete graph to start a workflow from, in the same shape `getWorkflow`
@@ -8020,6 +8022,109 @@ export interface components {
                 /** @description The output of the `from` node. Omit it, or send `default`, for a plain node's only output. */
                 handle?: string;
             }[];
+        };
+        /** @description One problem found in a draft. */
+        WorkflowIssue: {
+            /**
+             * @description Stable issue code. `not_found`: an id is not in this workspace, pick one with
+             *     `listWorkflowFieldOptions`. `templated_ref`: an id field holds a `{{ }}` template; ids
+             *     must be literal. Others include `missing_field`, `bad_option`, `bad_handle`,
+             *     `unreachable`, `trigger_count`, `unknown_type`, `unknown_reference` and `malformed`.
+             */
+            code?: string;
+            message?: string;
+            /** @description Id of the node the issue is about, if any. */
+            node?: string | null;
+            /** @description Config field the issue is about, if any. */
+            field?: string | null;
+            /** @description What to do to fix it. */
+            hint?: string | null;
+        };
+        /** @description What validation found. Errors block publish. Warnings do not. */
+        WorkflowIssues: {
+            errors?: components["schemas"]["WorkflowIssue"][];
+            warnings?: components["schemas"]["WorkflowIssue"][];
+        };
+        /** @description A node as the API shows it. */
+        WorkflowNode: {
+            id?: string;
+            /** @description A node type from `listWorkflowNodeTypes`. */
+            type?: string;
+            label?: string | null;
+            position?: {
+                x?: number;
+                y?: number;
+            };
+            /**
+             * @description Only in `view=full`. The node's settings. The fields for each node
+             *     type come from `getWorkflowNodeType`. Secrets read back as
+             *     `********`.
+             */
+            config?: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description One setting of a node type. */
+        WorkflowNodeField: {
+            /** @enum {string} */
+            type?: "text" | "number" | "boolean" | "enum" | "ref" | "ref_list" | "map" | "list" | "json";
+            required?: boolean;
+            /** @description The field is required only when another field has this value. */
+            required_if?: {
+                [key: string]: unknown;
+            };
+            /** @description The value the node uses when the field is missing. */
+            default?: unknown;
+            /** @description For `enum`, the accepted values. */
+            options?: unknown[];
+            /** @description For `ref`, what the id points at. Get the choices from `listWorkflowFieldOptions`. */
+            ref?: string;
+            /** @description For `ref`, the field whose value narrows the choices. Pass its value as `depends`. */
+            depends_on?: string;
+            /** @description For `list`, the fields of each item. */
+            items?: {
+                [key: string]: unknown;
+            };
+            /** @description `{{ context.<node>.<field> }}` expressions are filled in at run time. */
+            templated?: boolean;
+            /** @description Holds a credential. It reads back as `********`. */
+            secret?: boolean;
+            /** @description Only with `detail=full`. */
+            description?: string;
+            /** @description Only with `detail=full`. */
+            example?: unknown;
+        };
+        /** @description One node type with the settings it reads. */
+        WorkflowNodeType: {
+            type?: string;
+            label?: string;
+            category?: string;
+            /** @enum {string} */
+            kind?: "trigger" | "action" | "flow" | "note";
+            /** @description Only with `detail=full`. */
+            description?: string;
+            sends?: boolean;
+            /** @description The node's settings, by name. Put these under `config` in an op. */
+            fields?: {
+                [key: string]: components["schemas"]["WorkflowNodeField"];
+            };
+            /** @description The outputs an edge can start from. `default` is a plain edge. */
+            outputs?: string[];
+            /** @description Only with `detail=full`. What later nodes can read as `{{ context.<node id>.<key> }}`. */
+            output_example?: {
+                [key: string]: unknown;
+            };
+        };
+        WorkflowNodeTypeSummary: {
+            type?: string;
+            label?: string;
+            /** @description One of `triggers`, `messaging`, `calls`, `flow`, `ai`, `crm`, `integrations`. */
+            category?: string;
+            /** @enum {string} */
+            kind?: "trigger" | "action" | "flow" | "note";
+            /** @description True when the node has a real outside effect, such as a message, a call or a CRM write. */
+            sends?: boolean;
+            description?: string;
         };
         /**
          * @description One edit to the draft. Set `op` and the fields that op uses.
@@ -8063,6 +8168,19 @@ export interface components {
             from?: string;
             /** @description `connect`, `disconnect`: id of the node the edge ends at. */
             to?: string;
+        };
+        WorkflowOption: {
+            /** @description The value to put in the field. */
+            id?: number;
+            label?: string;
+        };
+        WorkflowSummary: {
+            id?: number;
+            name?: string;
+            /** @enum {string} */
+            status?: "draft" | "active" | "paused";
+            /** @description ISO 8601 time of the last change. */
+            updated_at?: string | null;
         };
     };
     responses: {
@@ -8749,7 +8867,21 @@ export interface operations {
                      *       "limit": 2
                      *     }
                      */
-                    "application/json": components["schemas"]["SessionError"] & {
+                    "application/json": {
+                        /** @description Machine-readable error code. */
+                        error?: string;
+                        /** @description Human-readable explanation. */
+                        error_description?: string;
+                        /**
+                         * @description Stable, specific reason. Present on the newer endpoints (Voice
+                         *     cloning, WhatsApp); older endpoints return only `error`.
+                         */
+                        code?: string;
+                        /**
+                         * @description Correlates this response with the server log. Present alongside
+                         *     `code`. Also sent as the `X-Request-Id` header.
+                         */
+                        request_id?: string;
                         /** @description Your organization's concurrent call limit. */
                         limit?: number;
                     };
@@ -8798,7 +8930,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatTurn"] & {
+                    "application/json": {
+                        /** @example 4521 */
+                        session_id?: number;
+                        /**
+                         * @description What the agent said.
+                         * @example Tomorrow at 10 is open. Can I have your name?
+                         */
+                        reply?: string;
+                        /** @description Tools the agent called on this turn, with their arguments and the result it got. */
+                        tool_calls?: {
+                            function_name?: string;
+                            /** @description The arguments the agent passed. */
+                            args?: unknown;
+                            /** @description What the tool returned to the agent. */
+                            result?: unknown;
+                            success?: boolean;
+                            error?: string;
+                            /**
+                             * @description Test chats only. Where the result came from: your
+                             *     `tool_results` (`scripted`), an empty success because you
+                             *     scripted nothing for this tool (`default`), or the tool itself
+                             *     (`real`: the end call and transfer tools).
+                             * @enum {string}
+                             */
+                            source?: "scripted" | "default" | "real";
+                        }[];
+                        /** @description True when the agent ended the chat on this turn (same as `status` being `ended`). */
+                        should_end?: boolean;
+                        /**
+                         * @description `ended` when the agent closed the chat on this turn, with its end
+                         *     call or transfer tool. The chat is already saved: show the reply,
+                         *     and do not call End chat session. The fields below are then set.
+                         * @enum {string}
+                         */
+                        status?: "active" | "ended";
+                        ended_by?: components["schemas"]["ChatEndedBy"];
+                        /**
+                         * @description When the agent transferred the chat, the number it sent the customer to.
+                         * @example +15551234567
+                         */
+                        transferred_to?: string | null;
+                        transcript?: components["schemas"]["ChatTranscript"];
                         briefing?: components["schemas"]["ChatBriefing"];
                     };
                 };
@@ -13068,6 +13241,8 @@ export interface operations {
                     retry_config?: {
                         /** @default false */
                         auto_retry?: boolean;
+                        /** @description Which call outcomes auto retry calls again. */
+                        retry_on?: ("no-answer" | "busy" | "failed" | "cancelled" | "voicemail_detected")[];
                         /**
                          * @deprecated
                          * @description Deprecated: send `retry_steps`. Still accepted: without
@@ -15298,7 +15473,21 @@ export interface operations {
                      *       "ref": "a1b2c3d4e5f6"
                      *     }
                      */
-                    "application/json": components["schemas"]["SessionError"] & {
+                    "application/json": {
+                        /** @description Machine-readable error code. */
+                        error?: string;
+                        /** @description Human-readable explanation. */
+                        error_description?: string;
+                        /**
+                         * @description Stable, specific reason. Present on the newer endpoints (Voice
+                         *     cloning, WhatsApp); older endpoints return only `error`.
+                         */
+                        code?: string;
+                        /**
+                         * @description Correlates this response with the server log. Present alongside
+                         *     `code`. Also sent as the `X-Request-Id` header.
+                         */
+                        request_id?: string;
                         /** @description Reference to quote to support. */
                         ref?: string;
                     };
@@ -15500,7 +15689,21 @@ export interface operations {
                      *       "ref": "a1b2c3d4e5f6"
                      *     }
                      */
-                    "application/json": components["schemas"]["SessionError"] & {
+                    "application/json": {
+                        /** @description Machine-readable error code. */
+                        error?: string;
+                        /** @description Human-readable explanation. */
+                        error_description?: string;
+                        /**
+                         * @description Stable, specific reason. Present on the newer endpoints (Voice
+                         *     cloning, WhatsApp); older endpoints return only `error`.
+                         */
+                        code?: string;
+                        /**
+                         * @description Correlates this response with the server log. Present alongside
+                         *     `code`. Also sent as the `X-Request-Id` header.
+                         */
+                        request_id?: string;
                         /** @description Reference to quote to support. */
                         ref?: string;
                     };
@@ -15661,7 +15864,21 @@ export interface operations {
                      *       "ref": "a1b2c3d4e5f6"
                      *     }
                      */
-                    "application/json": components["schemas"]["SessionError"] & {
+                    "application/json": {
+                        /** @description Machine-readable error code. */
+                        error?: string;
+                        /** @description Human-readable explanation. */
+                        error_description?: string;
+                        /**
+                         * @description Stable, specific reason. Present on the newer endpoints (Voice
+                         *     cloning, WhatsApp); older endpoints return only `error`.
+                         */
+                        code?: string;
+                        /**
+                         * @description Correlates this response with the server log. Present alongside
+                         *     `code`. Also sent as the `X-Request-Id` header.
+                         */
+                        request_id?: string;
                         /** @description Reference to quote to support. */
                         ref?: string;
                     };
@@ -15811,7 +16028,21 @@ export interface operations {
                      *       "ref": "a1b2c3d4e5f6"
                      *     }
                      */
-                    "application/json": components["schemas"]["SessionError"] & {
+                    "application/json": {
+                        /** @description Machine-readable error code. */
+                        error?: string;
+                        /** @description Human-readable explanation. */
+                        error_description?: string;
+                        /**
+                         * @description Stable, specific reason. Present on the newer endpoints (Voice
+                         *     cloning, WhatsApp); older endpoints return only `error`.
+                         */
+                        code?: string;
+                        /**
+                         * @description Correlates this response with the server log. Present alongside
+                         *     `code`. Also sent as the `X-Request-Id` header.
+                         */
+                        request_id?: string;
                         /** @description Reference to quote to support. */
                         ref?: string;
                     };
@@ -16076,7 +16307,7 @@ export interface operations {
                      * @description Who the number is with. Use `sip` for any provider that has no name of its own here.
                      * @enum {string}
                      */
-                    provider: "twilio" | "exotel" | "ringcentral" | "voicelink" | "vobiz" | "sip";
+                    provider: "twilio" | "exotel" | "ringcentral" | "voicelink" | "vobiz" | "telnyx" | "sip";
                     /**
                      * @description The number as `+`, country code and number, with no spaces.
                      * @example +12025550123
@@ -16155,6 +16386,19 @@ export interface operations {
                          */
                         move?: boolean;
                     };
+                    /** @description Send this when `provider` is `telnyx`. */
+                    telnyx?: {
+                        /**
+                         * Format: password
+                         * @description API key, from API Keys in the Telnyx portal.
+                         */
+                        api_key: string;
+                        /**
+                         * @description Send true to take over a number that another connection or app in your Telnyx account uses today.
+                         * @default false
+                         */
+                        move?: boolean;
+                    };
                     /** @description Send this when `provider` is `sip`. */
                     sip?: {
                         /**
@@ -16229,7 +16473,7 @@ export interface operations {
              *     - `missing_fields`, `unknown_fields`, `invalid_field`: `error_description` names each field, such as `ringcentral.password`.
              *     - `unknown_provider`, `invalid_phone_number`, `invalid_agent`: that value is wrong.
              *     - `import_refused`: the provider did not accept the details.
-             *     - `number_needs_move`: another app or trunk in your Vobiz account uses this number. Send `vobiz.move` as true to move it.
+             *     - `number_needs_move`: something else in your Vobiz or Telnyx account uses this number. Send `vobiz.move` or `telnyx.move` as true to move it.
              */
             400: {
                 headers: {
@@ -16900,7 +17144,26 @@ export interface operations {
                      *       "total_voices": 2
                      *     }
                      */
-                    "application/json": unknown;
+                    "application/json": {
+                        /** @description The models you can pick, grouped by `service_type`. */
+                        services?: {
+                            [key: string]: {
+                                id?: number;
+                                name?: string | boolean;
+                                display_name?: string | boolean;
+                                service_type?: ("STT" | "LLM" | "TTS") | boolean;
+                            }[];
+                        };
+                        voices?: {
+                            id?: number;
+                            name?: string;
+                            display_name?: string | boolean;
+                            service?: string | boolean;
+                            sample_url?: string | boolean;
+                        }[];
+                        total_services?: number;
+                        total_voices?: number;
+                    };
                 };
             };
         };
@@ -16986,16 +17249,20 @@ export interface operations {
                             users?: {
                                 id?: number;
                                 name?: string;
-                                /** Format: email */
-                                email?: string;
-                                phone?: string;
+                                /**
+                                 * Format: email
+                                 * @description `false` when not set.
+                                 */
+                                email?: string | boolean;
+                                /** @description `false` when not set. */
+                                phone?: string | boolean;
                                 /** Format: date-time */
                                 login_date?: string | null;
                                 is_active?: boolean;
                                 /** Format: date */
                                 expiry_date?: string | null;
-                                /** @description Access role of this user: `owner` or `manager`. */
-                                access_level?: string;
+                                /** @description Access role of this user: `owner` or `manager`. `false` when not set. */
+                                access_level?: string | boolean;
                                 dashboard_menu_access?: components["schemas"]["ResellerDashboardMenuAccess"];
                                 /** @description The user's active API keys, without secrets. `id` is `0` for the default key the account got at signup. */
                                 api_keys?: {
@@ -19058,7 +19325,7 @@ export interface operations {
                                 credit_added?: number;
                                 /** @description Credit taken back from clients. */
                                 credit_reverted?: number;
-                                /** @description What you paid for the credit you sent */
+                                /** @description What you paid for the credit you sent, less what you got back. */
                                 your_cost?: number;
                             };
                             total_records?: number;
@@ -19236,7 +19503,21 @@ export interface operations {
                      *       "ref": "a1b2c3d4e5f6"
                      *     }
                      */
-                    "application/json": components["schemas"]["SessionError"] & {
+                    "application/json": {
+                        /** @description Machine-readable error code. */
+                        error?: string;
+                        /** @description Human-readable explanation. */
+                        error_description?: string;
+                        /**
+                         * @description Stable, specific reason. Present on the newer endpoints (Voice
+                         *     cloning, WhatsApp); older endpoints return only `error`.
+                         */
+                        code?: string;
+                        /**
+                         * @description Correlates this response with the server log. Present alongside
+                         *     `code`. Also sent as the `X-Request-Id` header.
+                         */
+                        request_id?: string;
                         /** @description Reference to quote to support. */
                         ref?: string;
                     };
@@ -19549,7 +19830,21 @@ export interface operations {
                      *       "ref": "a1b2c3d4e5f6"
                      *     }
                      */
-                    "application/json": components["schemas"]["SessionError"] & {
+                    "application/json": {
+                        /** @description Machine-readable error code. */
+                        error?: string;
+                        /** @description Human-readable explanation. */
+                        error_description?: string;
+                        /**
+                         * @description Stable, specific reason. Present on the newer endpoints (Voice
+                         *     cloning, WhatsApp); older endpoints return only `error`.
+                         */
+                        code?: string;
+                        /**
+                         * @description Correlates this response with the server log. Present alongside
+                         *     `code`. Also sent as the `X-Request-Id` header.
+                         */
+                        request_id?: string;
                         /** @description Reference to quote to support. */
                         ref?: string;
                     };
@@ -19990,7 +20285,21 @@ export interface operations {
                      *       "ref": "a1b2c3d4e5f6"
                      *     }
                      */
-                    "application/json": components["schemas"]["SessionError"] & {
+                    "application/json": {
+                        /** @description Machine-readable error code. */
+                        error?: string;
+                        /** @description Human-readable explanation. */
+                        error_description?: string;
+                        /**
+                         * @description Stable, specific reason. Present on the newer endpoints (Voice
+                         *     cloning, WhatsApp); older endpoints return only `error`.
+                         */
+                        code?: string;
+                        /**
+                         * @description Correlates this response with the server log. Present alongside
+                         *     `code`. Also sent as the `X-Request-Id` header.
+                         */
+                        request_id?: string;
                         /** @description Reference to quote to support. */
                         ref?: string;
                     };
@@ -21720,13 +22029,19 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MemoryCaller"] & {
-                        identity_conflict_note?: string | null;
+                    "application/json": {
+                        id?: number;
+                        number?: null | string;
+                        email?: null | string;
+                        first_seen_at?: string;
+                        last_merged_at?: null | string;
+                        identity_conflict?: boolean;
                         memories?: {
                             id?: number;
                             pool_id?: number;
                             pool_name?: string;
                             version?: number;
+                            last_merged_at?: null | string;
                             block_preview?: string;
                             profile?: {
                                 [key: string]: unknown;
@@ -21735,6 +22050,7 @@ export interface operations {
                                 [key: string]: unknown;
                             }[];
                         }[];
+                        identity_conflict_note?: null | string;
                     };
                 };
             };
@@ -22378,12 +22694,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data?: (components["schemas"]["WhatsappNumber"] & {
+                        data?: {
+                            /** @example 412 */
+                            id?: number;
+                            /** @example +15551234567 */
+                            phone_number?: string;
+                            /**
+                             * @description Who carries the number. `meta` is the WhatsApp Cloud API.
+                             * @enum {string}
+                             */
+                            provider?: "meta" | "twilio" | "sensibot" | "interakt";
+                            /** @description The label you gave the number. */
+                            name?: string | null;
+                            /**
+                             * @description `active` can send. `restricted` is limited by WhatsApp.
+                             *     `disconnected` is missing its credentials, so it cannot send.
+                             * @enum {string}
+                             */
+                            status?: "active" | "restricted" | "disconnected";
+                            /** @description WhatsApp's own restriction on the account, when there is one. */
+                            account_restriction?: string | null;
+                            /** @description The agent that answers this number, when one is attached. */
+                            agent_id?: number | null;
+                            /** @description WhatsApp's quality rating. Meta numbers only. */
+                            quality_rating?: string | null;
+                            /** @description How many customers you can start chats with in 24 hours. Meta numbers only. */
+                            messaging_limit?: string | null;
+                            capabilities?: components["schemas"]["WhatsappNumberCapabilities"];
                             /** @description This request turned replies on. It is `false` when you did not send `app_secret`, even if replies were already on for the number. */
                             receiving?: boolean;
                             /** @description Why replies could not be turned on, when they could not. */
                             receiving_error?: string | null;
-                        })[];
+                        }[];
                         failed?: components["schemas"]["WhatsappImportFailure"][];
                     };
                 };
@@ -23833,7 +24175,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WhatsappCampaign"] & {
+                    "application/json": {
+                        id?: number;
+                        name?: string;
+                        /** @enum {string} */
+                        status?: "draft" | "scheduled" | "in_progress" | "paused" | "completed" | "failed" | "cancelled";
+                        /**
+                         * @description Why it paused, or null. Only `human` waits for you; the rest resume on their own.
+                         * @enum {string|null}
+                         */
+                        pause_reason?: "human" | "balance" | "channel_down" | "monthly_limit" | null;
+                        /** @enum {string} */
+                        campaign_mode?: "broadcast" | "broadcast_reply";
+                        /** @enum {string} */
+                        send_mode?: "review" | "on_arrival";
+                        /** @enum {string} */
+                        data_source?: "csv" | "webhook";
+                        is_dynamic?: boolean;
+                        phone_number_id?: number;
+                        template?: {
+                            id?: number;
+                            name?: string;
+                        } | null;
+                        /** @description The agent that answers replies, when one is attached. */
+                        agent_id?: number | null;
+                        /** @description Template field to contact field or static text. */
+                        variable_mapping?: {
+                            [key: string]: unknown;
+                        };
+                        counts?: {
+                            total?: number;
+                            sent?: number;
+                            delivered?: number;
+                            read?: number;
+                            replied?: number;
+                            failed?: number;
+                            skipped?: number;
+                            opted_out?: number;
+                        };
+                        /** @description This number reports delivery and read receipts, so the rates are real. */
+                        receipts_reported?: boolean;
+                        /** @description Delivered as a percentage of sent. Null when receipts are not reported. */
+                        delivery_rate?: number | null;
+                        /** @description Read as a percentage of delivered. Null when receipts are not reported. */
+                        read_rate?: number | null;
+                        /** @description Replied as a percentage of sent. */
+                        reply_rate?: number;
+                        /** @description What the campaign cost so far. Null without billing access. */
+                        spend?: {
+                            amount?: number;
+                            /** @example USD */
+                            currency?: string;
+                        } | null;
+                        created_at?: string | null;
                         analytics?: components["schemas"]["WhatsappCampaignAnalytics"];
                     };
                 };
@@ -23971,7 +24365,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WhatsappCampaign"] & {
+                    "application/json": {
+                        id?: number;
+                        name?: string;
+                        /** @enum {string} */
+                        status?: "draft" | "scheduled" | "in_progress" | "paused" | "completed" | "failed" | "cancelled";
+                        /**
+                         * @description Why it paused, or null. Only `human` waits for you; the rest resume on their own.
+                         * @enum {string|null}
+                         */
+                        pause_reason?: "human" | "balance" | "channel_down" | "monthly_limit" | null;
+                        /** @enum {string} */
+                        campaign_mode?: "broadcast" | "broadcast_reply";
+                        /** @enum {string} */
+                        send_mode?: "review" | "on_arrival";
+                        /** @enum {string} */
+                        data_source?: "csv" | "webhook";
+                        is_dynamic?: boolean;
+                        phone_number_id?: number;
+                        template?: {
+                            id?: number;
+                            name?: string;
+                        } | null;
+                        /** @description The agent that answers replies, when one is attached. */
+                        agent_id?: number | null;
+                        /** @description Template field to contact field or static text. */
+                        variable_mapping?: {
+                            [key: string]: unknown;
+                        };
+                        counts?: {
+                            total?: number;
+                            sent?: number;
+                            delivered?: number;
+                            read?: number;
+                            replied?: number;
+                            failed?: number;
+                            skipped?: number;
+                            opted_out?: number;
+                        };
+                        /** @description This number reports delivery and read receipts, so the rates are real. */
+                        receipts_reported?: boolean;
+                        /** @description Delivered as a percentage of sent. Null when receipts are not reported. */
+                        delivery_rate?: number | null;
+                        /** @description Read as a percentage of delivered. Null when receipts are not reported. */
+                        read_rate?: number | null;
+                        /** @description Replied as a percentage of sent. */
+                        reply_rate?: number;
+                        /** @description What the campaign cost so far. Null without billing access. */
+                        spend?: {
+                            amount?: number;
+                            /** @example USD */
+                            currency?: string;
+                        } | null;
+                        created_at?: string | null;
                         enqueued?: number;
                     };
                 };
