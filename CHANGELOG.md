@@ -4,6 +4,13 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.2](https://github.com/Omnidim/omnidim-typescript-sdk/compare/v0.10.1...v0.10.2) (2026-12-30)
+
+
+### Fixed
+
+* refresh types from the updated API spec ([#110](https://github.com/Omnidim/omnidim-typescript-sdk/issues/110)) ([7b4d7b9](https://github.com/Omnidim/omnidim-typescript-sdk/commit/7b4d7b99087f4e2a7161be9c1a999d334c12b432))
+
 ## [0.10.1](https://github.com/Omnidim/omnidim-typescript-sdk/compare/v0.10.0...v0.10.1) (2026-12-30)
 
 
