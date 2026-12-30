@@ -446,6 +446,9 @@ export interface paths {
          *     endpoint during a call when the conversation needs it, then uses the
          *     response in its reply. The agent fills parameters marked `isLLMGenerated`
          *     from the conversation.
+         *
+         *     To look up callers before the agent speaks, do not attach it. Send its id as
+         *     `pre_call.integration_id` when you create or update the agent.
          */
         post: operations["createCustomApiIntegration"];
         delete?: never;
@@ -2042,13 +2045,13 @@ export interface paths {
          *     Your client organizations see the brand: your brand name on their emails and
          *     in their verification calls. Your own emails do not change.
          *
-         *     Who may call: a key whose user is the owner or an admin of a reseller
-         *     organization. Any other user gets `403`.
+         *     Who may call: a key whose user is the owner of a reseller organization, or
+         *     a teammate with Manage reseller. Any other user gets `403`.
          *
          *     `has_identity` is `false` and `identity` is `{}` until the first save. `smtp` never contains the password. `can_use_brand_identity` is `false` for an account that cannot hold a brand, such as one that already holds another organization's configuration. That account can read, but every write returns `403`.
          *
          *     Errors: `401` for a missing or invalid key. `403` when the user is not the
-         *     owner or an admin. `500` for a server error.
+         *     owner or a teammate with Manage reseller. `500` for a server error.
          */
         get: operations["getResellerIdentity"];
         put?: never;
@@ -4172,17 +4175,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * @description What the markup applies to.
-         *
-         *     - `telephony_outbound`: outbound telephony, per minute.
-         *     - `telephony_inbound`: inbound telephony, per minute.
-         *     - `phone_number`: the monthly rent of a phone number, at purchase and at every renewal.
-         *     - `concurrency`: each extra concurrent call, per month.
-         * @example telephony_outbound
-         * @enum {string}
-         */
-        ResellerMarkupProduct: "telephony_outbound" | "telephony_inbound" | "phone_number" | "concurrency";
         /** @description The price you pay for each product, before any markup. */
         ResellerOwnPrices: {
             /** @description Your outbound telephony rate. `null` when you pay each call's own rate. */
@@ -4231,13 +4223,6 @@ export interface components {
              */
             percent?: number;
         };
-        /**
-         * @description Reseller keys only: act as one of your clients by its user id. Omit
-         *     it to act on your own account.
-         *     [How acting for a client works](/docs/reseller/your-clients/acting-as-clients).
-         * @example 1234
-         */
-        ClientUserId: number;
         /** @description Your brand and custom email server state. The SMTP password is never returned. */
         ResellerIdentityState: {
             success?: boolean;
@@ -4270,23 +4255,6 @@ export interface components {
                 from_email?: string;
             };
         };
-        ResellerIdentitySmtpInput: {
-            /** @description Email server host name. */
-            host: string;
-            /** @description Email server port, usually 587 for `starttls` or 465 for `ssl`. */
-            port: number;
-            /** @description Login name. */
-            username?: string;
-            /** @description Login password. Leave it blank to use the saved password. */
-            password?: string;
-            /**
-             * @default starttls
-             * @enum {string}
-             */
-            encryption: "starttls" | "ssl" | "none";
-            /** @description Address your clients' emails are sent from. */
-            from_email?: string;
-        };
         Pagination: {
             /** @example 1 */
             page?: number;
@@ -4298,27 +4266,6 @@ export interface components {
         Error: {
             error?: string;
             message?: string;
-        };
-        /**
-         * @description Test chats only. What each of the agent's tools returns, keyed by
-         *     tool name. The agent sees the value as the tool's result. Script a
-         *     failure as `{"status": "error", "error": "<short_code>"}`. A tool you
-         *     leave out returns `{"status": "ok", "data": {}}`.
-         * @example {
-         *       "book_appointment": {
-         *         "status": "error",
-         *         "error": "calendar_unavailable"
-         *       },
-         *       "lookup_order": {
-         *         "status": "ok",
-         *         "data": {
-         *           "state": "shipped"
-         *         }
-         *       }
-         *     }
-         */
-        ChatToolResults: {
-            [key: string]: unknown;
         };
         ChatTurn: {
             /** @example 4521 */
@@ -4476,37 +4423,6 @@ export interface components {
             errors?: components["schemas"]["WorkflowIssue"][];
             warnings?: components["schemas"]["WorkflowIssue"][];
         };
-        /**
-         * @description A complete graph to start a workflow from, in the same shape `getWorkflow`
-         *     returns under `draft`. A workflow you read can be sent back as a new one.
-         *     It is built with the same checks as `editWorkflow` ops. Most callers skip it
-         *     and build with `editWorkflow` instead.
-         */
-        WorkflowGraph: {
-            nodes: {
-                /** @description Lowercase letters, digits and underscores, starting with a letter. Later nodes read this node's output as `{{ context.<id>.<field> }}`. */
-                id: string;
-                /** @description A node type from `listWorkflowNodeTypes`. */
-                type: string;
-                label?: string;
-                position?: {
-                    x?: number;
-                    y?: number;
-                };
-                /** @description The node's settings. The fields come from `getWorkflowNodeType`. */
-                config?: {
-                    [key: string]: unknown;
-                };
-            }[];
-            edges: {
-                /** @description Id of the node the edge starts at. */
-                from: string;
-                /** @description Id of the node the edge ends at. */
-                to: string;
-                /** @description The output of the `from` node. Omit it, or send `default`, for a plain node's only output. */
-                handle?: string;
-            }[];
-        };
         /** @description A node as the API shows it. */
         WorkflowNode: {
             id?: string;
@@ -4562,49 +4478,6 @@ export interface components {
             status?: "draft" | "active" | "paused";
             /** @description ISO 8601 time of the last change. */
             updated_at?: string | null;
-        };
-        /**
-         * @description One edit to the draft. Set `op` and the fields that op uses.
-         *
-         *     | `op` | Fields | Effect |
-         *     |---|---|---|
-         *     | `add_node` | `id`, `type`, `label?`, `config?`, `after?`, `handle?`, `position?` | Adds a node. With `after`, it also connects it to that node (on output `handle`). |
-         *     | `update_node` | `id`, `config?`, `label?` | Merges `config` keys into the node. A `null` value removes a key. |
-         *     | `move_node` | `id`, `position` | Moves a node on the canvas. |
-         *     | `delete_node` | `id` | Deletes a node and its edges. |
-         *     | `connect` | `from`, `to`, `handle?` | Adds an edge. |
-         *     | `disconnect` | `from`, `to`, `handle?` | Removes an edge. |
-         */
-        WorkflowOp: {
-            /** @enum {string} */
-            op: "add_node" | "update_node" | "move_node" | "delete_node" | "connect" | "disconnect";
-            /** @description Node id. For `add_node`, lowercase letters, digits and underscores, starting with a letter. It must be new. */
-            id?: string;
-            /** @description `add_node`: a node type from `listWorkflowNodeTypes`. */
-            type?: string;
-            /** @description `add_node`, `update_node`: the name shown on the canvas. */
-            label?: string;
-            /**
-             * @description `add_node`, `update_node`: the node's settings. The fields come from
-             *     `getWorkflowNodeType`. Send a secret back as `********` to keep the
-             *     stored value.
-             */
-            config?: {
-                [key: string]: unknown;
-            };
-            /** @description `add_node`: id of the node to connect the new node to. */
-            after?: string;
-            /** @description `add_node`, `connect`, `disconnect`: the output of the source node. Omit for the default output. */
-            handle?: string;
-            /** @description `add_node`, `move_node`: canvas position. `add_node` places the node for you if you omit it. */
-            position?: {
-                x?: number;
-                y?: number;
-            };
-            /** @description `connect`, `disconnect`: id of the node the edge starts at. */
-            from?: string;
-            /** @description `connect`, `disconnect`: id of the node the edge ends at. */
-            to?: string;
         };
         /** @description One setting of a node type. */
         WorkflowNodeField: {
@@ -4829,32 +4702,6 @@ export interface components {
              */
             carriers?: components["schemas"]["ShopCarrier"][];
         };
-        /**
-         * @description Reseller-managed dashboard menu access flags. Each property is
-         *     a boolean toggle for a feature area in the child user's
-         *     dashboard. On read endpoints, only flags the reseller
-         *     themselves has enabled are returned (so a child cannot have a
-         *     flag the reseller doesn't have).
-         */
-        ResellerDashboardMenuAccess: {
-            is_bots_menu_access?: boolean;
-            is_leads_access?: boolean;
-            is_voice_cloning_access?: boolean;
-            is_workflow_access?: boolean;
-            is_asr_evaluation_menu_access?: boolean;
-            is_train_with_call_recording_menu_access?: boolean;
-            is_call_logs_menu_access?: boolean;
-            is_call_simulation_menu_access?: boolean;
-            is_omni_crm_access?: boolean;
-            access_to_monitor_live_call?: boolean;
-            is_whatsapp_flow_enabled?: boolean;
-            is_billing_menu_access?: boolean;
-            is_knowledge_base_access?: boolean;
-            is_integration_access?: boolean;
-            is_phone_number_access?: boolean;
-            is_bulk_call_access?: boolean;
-            is_analytics_access?: boolean;
-        };
         /** @description An AI voice agent. */
         Agent: {
             /** @example 158910 */
@@ -4870,6 +4717,17 @@ export interface components {
             organization_id?: number;
             /** @description `false` when not set. */
             welcome_message?: string | boolean;
+            /** @description The Pre-call API, in the shape Update agent takes. `null` when off. */
+            pre_call?: {
+                integration_id?: number;
+                inputs?: {
+                    [key: string]: Record<string, never>;
+                };
+                variables?: {
+                    [key: string]: string;
+                };
+                unknown_caller_welcome?: string | null;
+            } | null;
             is_welcome_message_dynamic?: boolean;
             is_welcome_message_interruption?: boolean;
             is_interruption_allowed?: boolean;
@@ -5176,6 +5034,22 @@ export interface components {
             custom_variables?: {
                 [key: string]: unknown;
             };
+            /** @description What the agent's Pre-call API returned for this call. `false` when no lookup ran. Left out when the list uses `include_details=false`. */
+            pre_call_result?: {
+                /** @description Your API answered with a usable reply. */
+                ok?: boolean;
+                /** @description Why there was no usable reply, such as `caller_not_found`, `timeout` or `http_status`. Null when `ok` is true. */
+                reason?: string | null;
+                http_status?: number | null;
+                /** @description How long the lookup took, in milliseconds. */
+                ms?: number;
+                /** @description The variables the agent was given. */
+                variables?: {
+                    [key: string]: unknown;
+                };
+                /** @description Reply fields the agent does not use. */
+                unused?: string[];
+            } | boolean;
             /** @description Metadata sent with the call request, such as a bulk-call contact's `metadata`. Not shown to the agent. Left out when the list uses `include_details=false`. */
             metadata?: {
                 [key: string]: unknown;
@@ -5676,6 +5550,8 @@ export interface components {
             daily_start_time_formatted?: string;
             /** @description IANA timezone for the daily auto-start. */
             daily_start_timezone?: string;
+            /** @description Weekdays the campaign may call on. Every day unless you chose fewer. */
+            working_days?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday")[];
             /** @description Custom variables exposed to the agent for each contact. */
             variable_config?: {
                 /** @description Variable ID. */
@@ -5994,165 +5870,6 @@ export interface components {
             /** @example 05/06/2026 13:31:54 */
             create_date?: string;
         };
-        ExtractedVariable: {
-            /**
-             * @description Unique identifier for the variable in the post-call payload.
-             * @example customer_issue
-             */
-            key: string;
-            /**
-             * @description Instruction for the model on what to pull out of the conversation.
-             * @example Identify the main issue the customer is experiencing.
-             */
-            prompt: string;
-        };
-        /**
-         * @description Side effects that fire once the call ends: email, webhook, Omni CRM,
-         *     Cloud WhatsApp, a workflow, Google Sheets, Slack, Salesforce, HubSpot
-         *     or Zoho Bigin.
-         */
-        PostCallActions: {
-            email?: {
-                enabled?: boolean;
-                /**
-                 * @description Email addresses that should receive the notification.
-                 * @example [
-                 *       "support@example.com"
-                 *     ]
-                 */
-                recipients?: string[];
-                /** @description Which sections to include in the email body. */
-                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
-                /** @description Variables the model should pull out of the conversation for the email. */
-                extracted_variables?: components["schemas"]["ExtractedVariable"][];
-                /**
-                 * @description Call outcomes that should fire this action. Omit to
-                 *     use the default (`completed`, `voicemail_detected`).
-                 *     Pass an explicit list to also include failed calls,
-                 *     no-answers, busy signals, etc.
-                 * @example [
-                 *       "completed",
-                 *       "voicemail_detected"
-                 *     ]
-                 */
-                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
-            };
-            webhook?: {
-                enabled?: boolean;
-                /**
-                 * Format: uri
-                 * @description Endpoint that receives a POST with the call payload.
-                 * @example https://your-webhook-endpoint.com/omnidim-callback
-                 */
-                url?: string;
-                /** @description Which sections to include in the webhook body. */
-                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
-                /** @description Variables the model should pull out of the conversation for the webhook. */
-                extracted_variables?: components["schemas"]["ExtractedVariable"][];
-                /**
-                 * @description Call outcomes that should fire this webhook. Omit to
-                 *     use the default (`completed`, `voicemail_detected`).
-                 * @example [
-                 *       "completed",
-                 *       "failed"
-                 *     ]
-                 */
-                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
-            };
-            omni_crm?: components["schemas"]["PostCallActionCommon"] & Record<string, never>;
-            cloud_whatsapp?: components["schemas"]["PostCallActionCommon"] & {
-                /**
-                 * @description The id of your organization's Cloud WhatsApp number the
-                 *     message is sent from.
-                 */
-                phone_number_id?: number;
-                /**
-                 * @description An approved template on that number. A template that is not
-                 *     approved, or that belongs to another number, is refused.
-                 */
-                template_id?: number;
-                /** @description Which extracted variable fills each template placeholder. */
-                template_variables?: {
-                    /**
-                     * @description The placeholder number, as a string.
-                     * @example 1
-                     */
-                    index?: string;
-                    /**
-                     * @description The key of the extracted variable whose value fills this placeholder.
-                     * @example customer_name
-                     */
-                    extracted_var?: string;
-                }[];
-                /** @description One or more templates to send, each with its variable mapping. */
-                templates?: components["schemas"]["CloudWhatsAppTemplate"][];
-            };
-            workflow?: components["schemas"]["PostCallActionCommon"] & {
-                /** @description The id of the workflow to run. */
-                workflow_id?: number;
-            };
-            google_sheets?: components["schemas"]["PostCallActionCommon"] & {
-                /** @description Required. The id of your Google Sheets integration. */
-                integration_id?: number;
-                /** @description Required. The id in the sheet's URL, the part after `/d/`. */
-                spreadsheet_id?: string;
-                spreadsheet_name?: string;
-                /** @description The tab to append to. Defaults to `Sheet1`. */
-                worksheet_name?: string;
-            };
-            slack?: components["schemas"]["PostCallActionCommon"] & {
-                /** @description Required. The id of your Slack integration. */
-                integration_id?: number;
-                /** @description The channel id. Send this or `channel_name`. */
-                channel_id?: string;
-                /** @description The channel name. Send this or `channel_id`. */
-                channel_name?: string;
-            };
-            salesforce?: components["schemas"]["PostCallActionCommon"] & {
-                /** @description Required. The id of your Salesforce integration. */
-                integration_id?: number;
-                /**
-                 * @description Defaults to `Lead`.
-                 * @enum {string}
-                 */
-                object_name?: "Lead" | "Contact" | "Account" | "Opportunity" | "Case" | "Task" | "Product";
-                /**
-                 * @description `upsert` finds the record by the caller's number and updates
-                 *     it or creates it. `create` creates a new record every call.
-                 *     Defaults to `create`.
-                 * @enum {string}
-                 */
-                action?: "create" | "upsert";
-                /**
-                 * @description `upsert` only: the phone field the caller's number is looked up in. Defaults to `Phone`.
-                 * @example Phone
-                 */
-                match_field?: string;
-                /** @description Log the call on the record, with the summary and recording link. Defaults to false. */
-                log_call?: boolean;
-                /** @description Add the call summary as a note on the record. Defaults to false. */
-                add_note?: boolean;
-            };
-            hubspot?: components["schemas"]["PostCallActionCommon"] & {
-                /** @description Required. The id of your HubSpot integration. */
-                integration_id?: number;
-                /**
-                 * @description Required.
-                 * @enum {string}
-                 */
-                object_name?: "contact" | "company" | "deal" | "ticket";
-            };
-            zoho_bigin?: components["schemas"]["PostCallActionCommon"] & {
-                /** @description Required. The id of your Zoho Bigin integration. */
-                integration_id?: number;
-                /** @description Log the call. Defaults to true. */
-                create_call_log?: boolean;
-                /** @description Update a matching contact with what the call captured. Defaults to true. */
-                update_contact?: boolean;
-                /** @description Create a contact when no contact matches. Defaults to true. */
-                create_contact?: boolean;
-            };
-        };
         /**
          * @description One connected integration. Besides the fields below, each type adds
          *     its own settings, for example `slack_channels` for Slack or
@@ -6174,32 +5891,6 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /**
-         * @description One query or body parameter of a custom API. With `isLLMGenerated`
-         *     true the agent fills the value from the conversation, guided by
-         *     `description`. With it false, the text in `description` is sent as a
-         *     fixed value.
-         */
-        CustomApiParam: {
-            /** @description The parameter name your endpoint expects. */
-            key: string;
-            /** @description What the agent should put here, or the fixed value when `isLLMGenerated` is false. */
-            description?: string;
-            /**
-             * @default string
-             * @enum {string}
-             */
-            type: "string" | "number" | "boolean" | "object" | "array";
-            /** @description Whether the agent must supply this parameter. */
-            required?: boolean;
-            /**
-             * @description Let the agent fill this value from the conversation.
-             * @default true
-             */
-            isLLMGenerated: boolean;
-            /** @description Nested fields of an `object` or `array` body parameter. Query parameters have no children. */
-            children?: components["schemas"]["CustomApiParam"][];
-        };
         IntegrationCreated: {
             success?: boolean;
             message?: string;
@@ -6211,128 +5902,6 @@ export interface components {
         IntegrationChanged: {
             success?: boolean;
             message?: string;
-        };
-        /**
-         * @description One post-call action. `type` picks the channel; send the fields of
-         *     that channel plus any of the shared ones. `type` is required when
-         *     adding an action; an update sends only the fields it changes.
-         */
-        PostCallActionInput: {
-            user_id?: components["schemas"]["ClientUserId"];
-            /**
-             * @description The channel. It cannot change after the action is created:
-             *     delete it and add a new one. `google_sheets`, `slack`,
-             *     `salesforce`, `hubspot` and `zoho_bigin` deliver through an
-             *     account connected in the dashboard: pass its id as
-             *     `integration_id` (see List integrations).
-             * @enum {string}
-             */
-            type?: "email" | "webhook" | "omni_crm" | "cloud_whatsapp" | "workflow" | "google_sheets" | "slack" | "salesforce" | "hubspot" | "zoho_bigin";
-            /**
-             * @description `google_sheets`, `slack`, `salesforce`, `hubspot`, `zoho_bigin`
-             *     only, required: the id of your integration of that type.
-             */
-            integration_id?: number;
-            /**
-             * @description `google_sheets` only, required: the id in the sheet's URL, the
-             *     part after `/d/`.
-             * @example 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms
-             */
-            spreadsheet_id?: string;
-            /** @description `google_sheets` only: the sheet's name, for display. */
-            spreadsheet_name?: string;
-            /**
-             * @description `google_sheets` only: the tab to append to. Defaults to `Sheet1`.
-             * @example Calls
-             */
-            worksheet_name?: string;
-            /**
-             * @description `slack` only: the channel id. Send this or `channel_name`.
-             * @example C08RTQ1NY81
-             */
-            channel_id?: string;
-            /**
-             * @description `slack` only: the channel name. Send this or `channel_id`.
-             * @example sales
-             */
-            channel_name?: string;
-            /**
-             * @description `salesforce`: `Lead` (default), `Contact`, `Account`,
-             *     `Opportunity`, `Case`, `Task` or `Product`. `hubspot`, required:
-             *     `contact`, `company`, `deal` or `ticket`. Both send a fixed set of
-             *     fields for the chosen object, so they take no `extracted_variables`.
-             */
-            object_name?: string;
-            /** @description `zoho_bigin` only: log the call in Zoho Bigin. Defaults to true. */
-            create_call_log?: boolean;
-            /** @description `zoho_bigin` only: update a matching contact with what the call captured. Defaults to true. */
-            update_contact?: boolean;
-            /** @description `zoho_bigin` only: create a contact when no contact matches. Defaults to true. */
-            create_contact?: boolean;
-            /**
-             * @description `salesforce` only: `upsert` finds the record by the caller's number
-             *     and updates it or creates it. `create` creates a new record every
-             *     call. Defaults to `create`.
-             * @enum {string}
-             */
-            action?: "create" | "upsert";
-            /**
-             * @description `salesforce` only, with `upsert`: the phone field the caller's number is looked up in. Defaults to `Phone`.
-             * @example Phone
-             */
-            match_field?: string;
-            /** @description `salesforce` only: log the call on the record, with the summary and recording link. Defaults to false. */
-            log_call?: boolean;
-            /** @description `salesforce` only: add the call summary as a note on the record. Defaults to false. */
-            add_note?: boolean;
-            /**
-             * @description `email` only, required: the addresses to notify.
-             * @example [
-             *       "support@acme-corp.io"
-             *     ]
-             */
-            recipients?: string[];
-            /**
-             * Format: uri
-             * @description `webhook` only, required: the endpoint that receives a POST with the call payload.
-             * @example https://crm.acme-corp.io/omnidim-callback
-             */
-            url?: string;
-            /** @description `cloud_whatsapp` only, required: your Cloud WhatsApp number the message is sent from. Also send `template_id` or `templates`, or nothing is sent. */
-            phone_number_id?: number;
-            /** @description `cloud_whatsapp` only: an approved template on that number. */
-            template_id?: number;
-            /** @description `cloud_whatsapp` only: which extracted variable fills each template placeholder. */
-            template_variables?: {
-                /**
-                 * @description The placeholder number, as a string.
-                 * @example 1
-                 */
-                index?: string;
-                /**
-                 * @description The key of the extracted variable whose value fills this placeholder.
-                 * @example customer_name
-                 */
-                extracted_var?: string;
-            }[];
-            /** @description `cloud_whatsapp` only: one or more templates to send. */
-            templates?: components["schemas"]["CloudWhatsAppTemplate"][];
-            /** @description `workflow` only, required: the workflow to run. It must have a published version, or the action is skipped. */
-            workflow_id?: number;
-            /** @description Which sections to include. */
-            include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
-            /**
-             * @description Variables the model should pull out of the conversation. A key
-             *     already used by another action on this agent must have the same
-             *     prompt, or the request is refused with `400`. Other actions are
-             *     never changed to match.
-             */
-            extracted_variables?: components["schemas"]["ExtractedVariable"][];
-            /**
-             * @description Call outcomes that fire this action. Omit to use the default
-             *     (`completed`, `voicemail_detected`).
-             */
-            trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
         };
         /**
          * @description False for an agent that has never been published: the change is live
@@ -6384,56 +5953,6 @@ export interface components {
             extracted_variables?: components["schemas"]["ExtractedVariable"][];
             trigger_call_statuses?: string[];
         };
-        /** @description Settings every post-call channel shares. */
-        PostCallActionCommon: {
-            enabled?: boolean;
-            /** @description Which sections to include in this action. */
-            include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
-            /** @description Variables the model should pull out of the conversation for this action. */
-            extracted_variables?: components["schemas"]["ExtractedVariable"][];
-            /**
-             * @description Call outcomes that fire this action. Omit to use the default
-             *     (`completed`, `voicemail_detected`).
-             */
-            trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
-        };
-        /** @description One Cloud WhatsApp template to send after the call. */
-        CloudWhatsAppTemplate: {
-            /** @description An approved template on the chosen number. */
-            template_id?: number;
-            /**
-             * @description When this template should be sent. After the call, the model reads
-             *     these descriptions to choose which templates fit the conversation.
-             * @example Send when the caller books an appointment.
-             */
-            usage_description?: string;
-            /** @description Send this template after every call, whichever templates the model chooses. */
-            always_send?: boolean;
-            /** @description How to fill each template placeholder. */
-            variable_mappings?: {
-                /**
-                 * @description The placeholder number, as a string.
-                 * @example 1
-                 */
-                index?: string;
-                /** @description The extracted variable whose value fills this placeholder. */
-                extracted_var?: string;
-                /**
-                 * @description A fixed value for this placeholder. When set, it is used
-                 *     instead of the extracted variable.
-                 */
-                static_value?: string;
-                /**
-                 * @description Which input the dashboard shows for this placeholder. It
-                 *     does not change the value sent: a `static_value` is used
-                 *     first, then the extracted variable, then `fallback_value`.
-                 * @enum {string}
-                 */
-                mode?: "variable" | "static";
-                /** @description The value to use when the variable is not extracted. */
-                fallback_value?: string;
-            }[];
-        };
         /** @description A post-call action sent with a call that was dropped, and why. */
         PostCallActionIgnored: {
             /**
@@ -6452,293 +5971,6 @@ export interface components {
             code?: "invalid_url" | "disabled" | "no_recipients" | "unsupported_channel" | "duplicate_variable" | "unsupported_route" | "invalid_directive";
             /** @example Webhook URL must point to an address reachable from the internet. Local and private network addresses cannot receive your call data. If you are testing locally, use a tunnel URL instead. */
             message?: string;
-        };
-        /** @description Agent configuration. */
-        AgentConfigInput: {
-            user_id?: components["schemas"]["ClientUserId"];
-            /**
-             * @description Name for the agent.
-             * @example Customer Support Agent
-             */
-            name?: string;
-            /**
-             * @description Initial message the agent will say when answering a call.
-             * @example Hello! How can I help you today?
-             */
-            welcome_message?: string;
-            /** @description When true, the welcome message is treated as a directive the agent uses to generate a tailored greeting for each call, rather than being spoken word for word. When false, the welcome message is spoken exactly as written. */
-            is_welcome_message_dynamic?: boolean;
-            /** @description Allow the caller to interrupt the welcome message. When false, the agent finishes speaking the welcome before listening. */
-            is_welcome_message_interruption?: boolean;
-            /** @description Global toggle for whether the caller can interrupt the agent mid-sentence at any point in the call. */
-            is_interruption_allowed?: boolean;
-            /**
-             * @description Key/value map used to substitute placeholders in the agent's
-             *     prompt and welcome message at call time. Reference a variable
-             *     in your prompt with `{{variable_name}}`. Useful for
-             *     personalising the same agent across many calls.
-             * @example {
-             *       "customer_name": "Jane Doe",
-             *       "order_id": "ORD-12345"
-             *     }
-             */
-            dynamic_variables?: {
-                [key: string]: string;
-            };
-            /** @description The agent's prompt sections, each with `title`, `body` and optional `is_enabled`. Sending them replaces the whole list and rebuilds the prompt from the enabled sections in order: each `title` becomes a `# title` heading on its own line, with its `body` below it, the same layout the dashboard uses. A save without `context_breakdown` leaves the prompt unchanged. */
-            context_breakdown?: {
-                /**
-                 * @description Title of the breakdown.
-                 * @example Purpose
-                 */
-                title: string;
-                /**
-                 * @description Body of the breakdown, the detailed prompt content.
-                 * @example This agent helps customers with product inquiries and support issues.
-                 */
-                body: string;
-                /**
-                 * @description Whether this section is included in the prompt.
-                 * @default true
-                 */
-                is_enabled: boolean;
-            }[];
-            /**
-             * @description `Incoming` for an agent that answers calls, `Outgoing` for one that places them, spelled exactly so. Any other value, `incoming` included, saves as `Outgoing` and the response lists it in `warnings`.
-             * @enum {string}
-             */
-            call_type?: "Incoming" | "Outgoing";
-            /**
-             * @description IANA timezone for this agent, for example `Asia/Kolkata`. Sets the local date and time the agent works with during calls. If not set, the account timezone is used as fallback. Pass an empty string to clear it.
-             * @example America/New_York
-             */
-            timezone?: string;
-            /** @description Configuration for the speech-to-text transcriber. */
-            transcriber?: {
-                /**
-                 * @description The speech-to-text provider to use: a `name` from the STT providers list, which returns the ones your organization can use. Leave it out to use your organization's default transcriber.
-                 * @example deepgram_stream
-                 */
-                provider?: string;
-                /**
-                 * @description Transcription model for the selected provider. For
-                 *     `deepgram_stream` this is `nova-3` or `nova-2`. Saved only
-                 *     for `deepgram_stream`, `cartesia` and `sarvam`, and only
-                 *     when `provider` is in the same request.
-                 * @example nova-3
-                 */
-                model?: string;
-                /**
-                 * @description Language code for the transcriber. Format and supported
-                 *     values depend on the provider (e.g. `en-US` for Deepgram,
-                 *     `hi-IN` for Sarvam). `soniox` takes a list of codes, such as
-                 *     `["en", "hi"]`, and an empty list detects the language. Saved only when `provider` is in the
-                 *     same request and is `deepgram_stream`, `cartesia`, `sarvam`
-                 *     or `soniox`.
-                 * @example en-US
-                 */
-                language?: string | string[];
-                /**
-                 * @description Silence timeout in milliseconds.
-                 * @example 400
-                 */
-                silence_timeout_ms?: number;
-                /** @description Reduce background noise on the inbound audio stream before transcription. */
-                should_apply_noise_reduction?: boolean;
-                /**
-                 * @description How noise reduction works when it is on. `standard` removes background noise and keeps every voice on the call. `advanced` also removes other voices to focus on one primary speaker, which helps in noisy places but can cut out some words. New agents start on `standard`.
-                 * @example advanced
-                 * @enum {string}
-                 */
-                noise_reduction_mode?: "standard" | "advanced";
-                /**
-                 * @description Minimum number of words the caller must say before their speech is treated as an interruption. New agents start at 3.
-                 * @example 3
-                 */
-                interruption_min_words?: number;
-                /**
-                 * @description Hard upper bound on call length in seconds. The agent will end the call once this is reached.
-                 * @example 600
-                 */
-                max_call_duration_in_sec?: number;
-                /**
-                 * @description First nudge spoken when the caller goes silent past the
-                 *     idle threshold. Set `is_first_ideal_message_dynamic` to
-                 *     `true` to have the LLM regenerate this each time.
-                 */
-                first_ideal_message?: string;
-                /** @description When true, `first_ideal_message` is treated as a prompt and the LLM generates a fresh nudge each call. */
-                is_first_ideal_message_dynamic?: boolean;
-                /** @description Second nudge spoken if silence continues after the first. */
-                second_ideal_message?: string;
-                /** @description When true, `second_ideal_message` is treated as a prompt and the LLM generates a fresh nudge each call. */
-                is_second_ideal_message_dynamic?: boolean;
-                /** @description Convert numbers from words to digits. */
-                numerals?: boolean;
-                /** @description Add punctuation to the transcript. */
-                punctuate?: boolean;
-                /** @description Apply smart formatting to the transcript. */
-                smart_format?: boolean;
-                /** @description Identify different speakers in the transcript. */
-                diarize?: boolean;
-            };
-            /** @description Configuration for the language model. */
-            model?: {
-                /**
-                 * @description The language model to use: a `name` from the LLM providers list, which returns exactly the models your organization can use. Leave it out to use your organization's default model.
-                 * @example gpt-4.1-mini
-                 */
-                model?: string;
-                /**
-                 * @description Controls randomness in the model's output (0.0 to 1.0).
-                 * @example 0.7
-                 */
-                temperature?: number;
-            };
-            /** @description Configuration for the text-to-speech voice. `provider` and `voice_id` identify the voice together, so send both to change it. `provider` on its own is not accepted, and a `voice_id` on its own leaves the voice as it was. The other fields here apply independently. Leave out `provider` and `voice_id` to use your organization's default voice. */
-            voice?: {
-                /**
-                 * @description The voice provider to use: the `service` of a voice from the voices list, which returns only voices your organization can use. Send `voice_id` alongside it. `provider=featured` lists OmniDimension voices. An agent created without `voice` gets the platform default, a Cartesia voice, which every account can use.
-                 * @example cartesia
-                 */
-                provider?: string;
-                /**
-                 * @description The provider's voice identifier, returned in the `name` field of the voices list (not the numeric `id`). Takes effect when `provider` is sent alongside it.
-                 * @example faf0731e-dfb9-4cfc-8119-259a79b27e12
-                 */
-                voice_id?: string;
-                /**
-                 * @description Playback speed multiplier for the agent's voice. 1.0 is normal speed.
-                 * @default 1
-                 */
-                speech_speed: number;
-            };
-            /** @description Configuration for web search capabilities. */
-            web_search?: {
-                /** @description Enable or disable web search functionality. */
-                enabled?: boolean;
-                /**
-                 * @description The search provider to use.
-                 * @example DuckDuckGo
-                 * @enum {string}
-                 */
-                provider?: "DuckDuckGo" | "openAI";
-            };
-            post_call_actions?: components["schemas"]["PostCallActions"];
-            /** @description Conditional call transfer to a human agent or another number. */
-            transfer?: {
-                enabled?: boolean;
-                /** @description Transfer through your Custom API integration. */
-                custom_api_enabled?: boolean;
-                /** @description Where to transfer the call and under what condition. The first matching condition wins. In an agent update, sending this list replaces all saved options. Omit it to keep them unchanged, or send an empty array to clear them. */
-                transfer_options?: {
-                    /**
-                     * @description Primary phone number to transfer to. Include country code with leading `+`.
-                     * @example +15551234567
-                     */
-                    number: string;
-                    /**
-                     * @description `static` transfers to `number`. `dynamic` lets the agent
-                     *     pick a number at runtime based on the conversation.
-                     * @default static
-                     * @enum {string}
-                     */
-                    type: "static" | "dynamic";
-                    /**
-                     * @description Backup numbers for when the primary does not answer.
-                     *     Whether they are tried depends on the carrier: some
-                     *     numbers bought through OmniDimension in India take one
-                     *     transfer number only, so only `number` is dialed. Check
-                     *     `transfer.dialed` on the call log to see what was dialed.
-                     */
-                    backup_numbers?: string[];
-                    /**
-                     * @description Natural-language condition that triggers this transfer option.
-                     * @example Transfer if the customer asks to speak with a human.
-                     */
-                    transfer_condition: string;
-                    /**
-                     * @description Message the agent says to the caller before executing the transfer.
-                     * @example Please hold while I connect you to one of our agents.
-                     */
-                    transfer_message: string;
-                }[];
-            };
-            /** @description Hang up automatically when a condition is met. */
-            end_call?: {
-                /** @description Turn ending the call on or off. Leave it out to keep the current setting. `false` also clears `condition` and `message`. */
-                enabled?: boolean;
-                /**
-                 * @description Natural-language condition that triggers ending the call. Only evaluated when `enabled` is true.
-                 * @example End the call once the customer's issue is resolved.
-                 */
-                condition?: string;
-                /**
-                 * @description What the agent says before hanging up.
-                 * @example Thank you for contacting us. Have a great day!
-                 */
-                message?: string;
-                /**
-                 * @description `static` speaks `message` verbatim. `prompt` treats
-                 *     `message_prompt` as an LLM instruction and generates a
-                 *     fresh closing line each call (useful for matching the
-                 *     caller's language and tone).
-                 * @enum {string}
-                 */
-                message_type?: "static" | "prompt";
-                /**
-                 * @description LLM prompt used to generate the closing line when `message_type` is `prompt`.
-                 * @example End the call politely in the same language the user is speaking.
-                 */
-                message_prompt?: string;
-            };
-            /** @description Ambient background noise that plays under the agent's voice. */
-            background_track?: {
-                /** @description Whether to mix the ambient track under the agent's audio. */
-                enabled?: boolean;
-                /**
-                 * @description Ambient track to mix under the agent.
-                 * @enum {string}
-                 */
-                name?: "call_center" | "filler" | "office" | "office_1" | "restaurant";
-                /**
-                 * @description Volume level on a 0–1 scale. Default 0.2.
-                 * @default 0.2
-                 */
-                volume: number;
-                /** @description Amount to drop the agent's TTS volume while the ambient track plays, on a 0–1 scale. Helps the voice cut through without raising the overall mix. */
-                tts_volume_reduction?: number;
-            };
-            /** @description Plays a ringing tone after the call is picked up, until the agent starts speaking. */
-            initial_ringing_sound_enabled?: boolean;
-            /** @description Voicemail / answering-machine handling for outbound calls. Set this with the nested object shown here; the agent object returns these values as the flat fields `voicemail_enabled` and `voicemail_message`. Voicemail detection is turned on per account. If it is off for yours, ask OmniDimension support to turn it on. */
-            voicemail?: {
-                /** @description Detect voicemail and leave your message instead of speaking to a machine. */
-                enabled?: boolean;
-                /** @description Message to leave when voicemail is detected. */
-                message?: string;
-            };
-            /**
-             * @description Languages the agent should support. Pass each language as a display-name string exactly as it appears in the dashboard's language picker. Unrecognized names are skipped, and the request is refused when none is recognized. The order is not kept.
-             * @example [
-             *       "English (India)",
-             *       "Hindi"
-             *     ]
-             */
-            languages?: string[];
-            /**
-             * @description With 2+ languages: `follow_user` (default) follows the caller, `ask_once_allow_request` asks once and switches on request, `ask_once` never switches.
-             * @enum {string}
-             */
-            language_switch_strategy?: "follow_user" | "ask_once_allow_request" | "ask_once";
-            /** @description Accent per language, `{"<language id>": <tone id or null>}`. Get Agent lists the tones. */
-            language_tone_selections?: {
-                [key: string]: number | null;
-            };
-            /** @description Wait out a phone's call screener on outbound calls. */
-            screening_detection_enabled?: boolean;
-            /** @description Caller-memory pool id; `null` turns memory off. */
-            memory_pool_id?: number | null;
         };
         /**
          * @description Your organization's wallet: what is left, what it buys, and the
@@ -6924,33 +6156,6 @@ export interface components {
             messaging_limit?: string | null;
             capabilities?: components["schemas"]["WhatsappNumberCapabilities"];
         };
-        /**
-         * @description Reply touches to turn on or off; send only the ones to change. Meta
-         *     Cloud numbers only.
-         */
-        WhatsappTouchesInput: {
-            /** @description Mark the customer's message read and show typing while the agent writes. */
-            typing?: boolean;
-            /** @description Send each reply as a reply to the message it answers. */
-            quote?: boolean;
-            /** @description Let the agent react to a message with an emoji. */
-            react?: boolean;
-            /** @description Let the agent send a tap-to-call button, or ask for a location or a phone number. */
-            buttons?: boolean;
-            /** @description Let the agent reply with voice notes. Billed per second of audio; needs `acknowledge_voice_charges`. */
-            voice?: boolean;
-        };
-        /** @description Welcome prompts and commands customers see when they open a chat (Meta Cloud numbers only). */
-        WhatsappAutomation: {
-            /** @description Up to 4 welcome prompts a customer can tap to start. */
-            prompts?: string[];
-            /** @description Up to 30 commands a customer can type after `/`. */
-            commands?: {
-                /** @description The command without `/`, no spaces. */
-                name: string;
-                description: string;
-            }[];
-        };
         WhatsappNumberSettings: {
             id?: number;
             name?: string | null;
@@ -7071,16 +6276,6 @@ export interface components {
                 version?: number;
                 last_merged_at?: string | null;
             }[];
-        };
-        WhatsappImportRequest: {
-            /** @description Your WhatsApp Business Account id, from WhatsApp Manager. */
-            waba_id: string;
-            /** @description A Meta access token that never expires, with both WhatsApp permissions. Stored, never returned. */
-            access_token: string;
-            /** @description Meta's ids for the numbers to connect, as Preview numbers lists them. */
-            phone_number_ids: string[];
-            /** @description Your Meta app's secret. Turns on replies. Stored, never returned. */
-            app_secret?: string;
         };
         WhatsappImportFailure: {
             phone_number_id?: string;
@@ -7489,18 +6684,6 @@ export interface components {
                 reason?: string | null;
             } | null;
         };
-        /**
-         * @description One contact. `phone_number` is required. Any other key is kept on the
-         *     contact and can fill a template parameter through `variable_mapping`.
-         */
-        WhatsappCampaignContactInput: {
-            /** @description The customer's number in international format, such as `+15551234567`. */
-            phone_number: string;
-            /** @description A name for your team. `name` works too. */
-            contact_name?: string;
-        } & {
-            [key: string]: unknown;
-        };
         /** @description What happened to each contact you sent. */
         WhatsappContactImportResult: {
             imported?: number;
@@ -7542,6 +6725,310 @@ export interface components {
              *     changed. Lifting by it still works; use `id` from now on.
              */
             previous_id?: number | null;
+        };
+        /** @description Agent configuration. */
+        AgentConfigInput: {
+            user_id?: components["schemas"]["ClientUserId"];
+            /**
+             * @description Name for the agent.
+             * @example Customer Support Agent
+             */
+            name?: string;
+            /**
+             * @description Initial message the agent will say when answering a call.
+             * @example Hello! How can I help you today?
+             */
+            welcome_message?: string;
+            /** @description When true, the welcome message is treated as a directive the agent uses to generate a tailored greeting for each call, rather than being spoken word for word. When false, the welcome message is spoken exactly as written. */
+            is_welcome_message_dynamic?: boolean;
+            /** @description Allow the caller to interrupt the welcome message. When false, the agent finishes speaking the welcome before listening. */
+            is_welcome_message_interruption?: boolean;
+            /** @description Global toggle for whether the caller can interrupt the agent mid-sentence at any point in the call. */
+            is_interruption_allowed?: boolean;
+            /**
+             * @description Key/value map used to substitute placeholders in the agent's
+             *     prompt and welcome message at call time. Reference a variable
+             *     in your prompt with `{{variable_name}}`. Useful for
+             *     personalising the same agent across many calls.
+             * @example {
+             *       "customer_name": "Jane Doe",
+             *       "order_id": "ORD-12345"
+             *     }
+             */
+            dynamic_variables?: {
+                [key: string]: string;
+            };
+            /** @description The agent's prompt sections, each with `title`, `body` and optional `is_enabled`. Sending them replaces the whole list and rebuilds the prompt from the enabled sections in order: each `title` becomes a `# title` heading on its own line, with its `body` below it, the same layout the dashboard uses. A save without `context_breakdown` leaves the prompt unchanged. */
+            context_breakdown?: {
+                /**
+                 * @description Title of the breakdown.
+                 * @example Purpose
+                 */
+                title: string;
+                /**
+                 * @description Body of the breakdown, the detailed prompt content.
+                 * @example This agent helps customers with product inquiries and support issues.
+                 */
+                body: string;
+                /**
+                 * @description Whether this section is included in the prompt.
+                 * @default true
+                 */
+                is_enabled: boolean;
+            }[];
+            /**
+             * @description `Incoming` for an agent that answers calls, `Outgoing` for one that places them, spelled exactly so. Any other value, `incoming` included, saves as `Outgoing` and the response lists it in `warnings`.
+             * @enum {string}
+             */
+            call_type?: "Incoming" | "Outgoing";
+            /**
+             * @description IANA timezone for this agent, for example `Asia/Kolkata`. Sets the local date and time the agent works with during calls. If not set, the account timezone is used as fallback. Pass an empty string to clear it.
+             * @example America/New_York
+             */
+            timezone?: string;
+            /** @description Configuration for the speech-to-text transcriber. */
+            transcriber?: {
+                /**
+                 * @description The speech-to-text provider to use: a `name` from the STT providers list, which returns the ones your organization can use. Leave it out to use your organization's default transcriber.
+                 * @example deepgram_stream
+                 */
+                provider?: string;
+                /**
+                 * @description Transcription model for the selected provider. For
+                 *     `deepgram_stream` this is `nova-3` or `nova-2`. Saved only
+                 *     for `deepgram_stream`, `cartesia` and `sarvam`, and only
+                 *     when `provider` is in the same request.
+                 * @example nova-3
+                 */
+                model?: string;
+                /**
+                 * @description Language code for the transcriber. Format and supported
+                 *     values depend on the provider (e.g. `en-US` for Deepgram,
+                 *     `hi-IN` for Sarvam). `soniox` takes a list of codes, such as
+                 *     `["en", "hi"]`, and an empty list detects the language. Saved only when `provider` is in the
+                 *     same request and is `deepgram_stream`, `cartesia`, `sarvam`
+                 *     or `soniox`.
+                 * @example en-US
+                 */
+                language?: string | string[];
+                /**
+                 * @description Silence timeout in milliseconds.
+                 * @example 400
+                 */
+                silence_timeout_ms?: number;
+                /** @description Reduce background noise on the inbound audio stream before transcription. */
+                should_apply_noise_reduction?: boolean;
+                /**
+                 * @description How noise reduction works when it is on. `standard` removes background noise and keeps every voice on the call. `advanced` also removes other voices to focus on one primary speaker, which helps in noisy places but can cut out some words. New agents start on `standard`.
+                 * @example advanced
+                 * @enum {string}
+                 */
+                noise_reduction_mode?: "standard" | "advanced";
+                /**
+                 * @description Minimum number of words the caller must say before their speech is treated as an interruption. New agents start at 3.
+                 * @example 3
+                 */
+                interruption_min_words?: number;
+                /**
+                 * @description Hard upper bound on call length in seconds. The agent will end the call once this is reached.
+                 * @example 600
+                 */
+                max_call_duration_in_sec?: number;
+                /**
+                 * @description First nudge spoken when the caller goes silent past the
+                 *     idle threshold. Set `is_first_ideal_message_dynamic` to
+                 *     `true` to have the LLM regenerate this each time.
+                 */
+                first_ideal_message?: string;
+                /** @description When true, `first_ideal_message` is treated as a prompt and the LLM generates a fresh nudge each call. */
+                is_first_ideal_message_dynamic?: boolean;
+                /** @description Second nudge spoken if silence continues after the first. */
+                second_ideal_message?: string;
+                /** @description When true, `second_ideal_message` is treated as a prompt and the LLM generates a fresh nudge each call. */
+                is_second_ideal_message_dynamic?: boolean;
+                /** @description Convert numbers from words to digits. */
+                numerals?: boolean;
+                /** @description Add punctuation to the transcript. */
+                punctuate?: boolean;
+                /** @description Apply smart formatting to the transcript. */
+                smart_format?: boolean;
+                /** @description Identify different speakers in the transcript. */
+                diarize?: boolean;
+            };
+            /** @description Configuration for the language model. */
+            model?: {
+                /**
+                 * @description The language model to use: a `name` from the LLM providers list, which returns exactly the models your organization can use. Leave it out to use your organization's default model.
+                 * @example gpt-4.1-mini
+                 */
+                model?: string;
+                /**
+                 * @description Controls randomness in the model's output (0.0 to 1.0).
+                 * @example 0.7
+                 */
+                temperature?: number;
+            };
+            /** @description Configuration for the text-to-speech voice. `provider` and `voice_id` identify the voice together, so send both to change it. `provider` on its own is not accepted, and a `voice_id` on its own leaves the voice as it was. The other fields here apply independently. Leave out `provider` and `voice_id` to use your organization's default voice. */
+            voice?: {
+                /**
+                 * @description The voice provider to use: the `service` of a voice from the voices list, which returns only voices your organization can use. Send `voice_id` alongside it. `provider=featured` lists OmniDimension voices. An agent created without `voice` gets the platform default, a Cartesia voice, which every account can use.
+                 * @example cartesia
+                 */
+                provider?: string;
+                /**
+                 * @description The provider's voice identifier, returned in the `name` field of the voices list (not the numeric `id`). Takes effect when `provider` is sent alongside it.
+                 * @example faf0731e-dfb9-4cfc-8119-259a79b27e12
+                 */
+                voice_id?: string;
+                /**
+                 * @description Playback speed multiplier for the agent's voice. 1.0 is normal speed.
+                 * @default 1
+                 */
+                speech_speed: number;
+            };
+            /** @description Configuration for web search capabilities. */
+            web_search?: {
+                /** @description Enable or disable web search functionality. */
+                enabled?: boolean;
+                /**
+                 * @description The search provider to use.
+                 * @example DuckDuckGo
+                 * @enum {string}
+                 */
+                provider?: "DuckDuckGo" | "openAI";
+            };
+            post_call_actions?: components["schemas"]["PostCallActions"];
+            /** @description Conditional call transfer to a human agent or another number. */
+            transfer?: {
+                enabled?: boolean;
+                /** @description Transfer through your Custom API integration. */
+                custom_api_enabled?: boolean;
+                /** @description Where to transfer the call and under what condition. The first matching condition wins. In an agent update, sending this list replaces all saved options. Omit it to keep them unchanged, or send an empty array to clear them. */
+                transfer_options?: {
+                    /**
+                     * @description Primary phone number to transfer to. Include country code with leading `+`.
+                     * @example +15551234567
+                     */
+                    number: string;
+                    /**
+                     * @description `static` transfers to `number`. `dynamic` lets the agent
+                     *     pick a number at runtime based on the conversation.
+                     * @default static
+                     * @enum {string}
+                     */
+                    type: "static" | "dynamic";
+                    /**
+                     * @description Backup numbers for when the primary does not answer.
+                     *     Whether they are tried depends on the carrier: some
+                     *     numbers bought through OmniDimension in India take one
+                     *     transfer number only, so only `number` is dialed. Check
+                     *     `transfer.dialed` on the call log to see what was dialed.
+                     */
+                    backup_numbers?: string[];
+                    /**
+                     * @description Natural-language condition that triggers this transfer option.
+                     * @example Transfer if the customer asks to speak with a human.
+                     */
+                    transfer_condition: string;
+                    /**
+                     * @description Message the agent says to the caller before executing the transfer.
+                     * @example Please hold while I connect you to one of our agents.
+                     */
+                    transfer_message: string;
+                }[];
+            };
+            /** @description Hang up automatically when a condition is met. */
+            end_call?: {
+                /** @description Turn ending the call on or off. Leave it out to keep the current setting. `false` also clears `condition` and `message`. */
+                enabled?: boolean;
+                /**
+                 * @description Natural-language condition that triggers ending the call. Only evaluated when `enabled` is true.
+                 * @example End the call once the customer's issue is resolved.
+                 */
+                condition?: string;
+                /**
+                 * @description What the agent says before hanging up.
+                 * @example Thank you for contacting us. Have a great day!
+                 */
+                message?: string;
+                /**
+                 * @description `static` speaks `message` verbatim. `prompt` treats
+                 *     `message_prompt` as an LLM instruction and generates a
+                 *     fresh closing line each call (useful for matching the
+                 *     caller's language and tone).
+                 * @enum {string}
+                 */
+                message_type?: "static" | "prompt";
+                /**
+                 * @description LLM prompt used to generate the closing line when `message_type` is `prompt`.
+                 * @example End the call politely in the same language the user is speaking.
+                 */
+                message_prompt?: string;
+            };
+            /** @description Ambient background noise that plays under the agent's voice. */
+            background_track?: {
+                /** @description Whether to mix the ambient track under the agent's audio. */
+                enabled?: boolean;
+                /**
+                 * @description Ambient track to mix under the agent.
+                 * @enum {string}
+                 */
+                name?: "call_center" | "filler" | "office" | "office_1" | "restaurant";
+                /**
+                 * @description Volume level on a 0–1 scale. Default 0.2.
+                 * @default 0.2
+                 */
+                volume: number;
+                /** @description Amount to drop the agent's TTS volume while the ambient track plays, on a 0–1 scale. Helps the voice cut through without raising the overall mix. */
+                tts_volume_reduction?: number;
+            };
+            /** @description Plays a ringing tone after the call is picked up, until the agent starts speaking. */
+            initial_ringing_sound_enabled?: boolean;
+            /** @description Voicemail / answering-machine handling for outbound calls. Set this with the nested object shown here; the agent object returns these values as the flat fields `voicemail_enabled` and `voicemail_message`. Voicemail detection is turned on per account. If it is off for yours, ask OmniDimension support to turn it on. */
+            voicemail?: {
+                /** @description Detect voicemail and leave your message instead of speaking to a machine. */
+                enabled?: boolean;
+                /** @description Message to leave when voicemail is detected. */
+                message?: string;
+            };
+            /**
+             * @description Languages the agent should support. Pass each language as a display-name string exactly as it appears in the dashboard's language picker. Unrecognized names are skipped, and the request is refused when none is recognized. The order is not kept.
+             * @example [
+             *       "English (India)",
+             *       "Hindi"
+             *     ]
+             */
+            languages?: string[];
+            /**
+             * @description With 2+ languages: `follow_user` (default) follows the caller, `ask_once_allow_request` asks once and switches on request, `ask_once` never switches.
+             * @enum {string}
+             */
+            language_switch_strategy?: "follow_user" | "ask_once_allow_request" | "ask_once";
+            /** @description Accent per language, `{"<language id>": <tone id or null>}`. Get Agent lists the tones. */
+            language_tone_selections?: {
+                [key: string]: number | null;
+            };
+            /** @description Wait out a phone's call screener on outbound calls. */
+            screening_detection_enabled?: boolean;
+            /** @description Caller-memory pool id; `null` turns memory off. */
+            memory_pool_id?: number | null;
+            /** @description Looks up an incoming caller in your API before the agent speaks, to fill `{{variables}}` in its welcome and instructions. An update keeps keys you leave out; `null` removes it all. On Jump Starter, Growth and Reseller plans. See [Set up with code](/docs/agent/call-behavior/pre-call-api/set-up-with-code). */
+            pre_call?: {
+                /** @description A Custom API that finds a customer by phone number. Required to turn it on. Runs on every incoming call, so it must only read data. */
+                integration_id?: number;
+                /** @description What each API input gets: `{"from": "caller"}` (their number), `{"from": "called"}` or `{"value": "text"}`. Inputs named like a phone number get the caller's number anyway. */
+                inputs?: {
+                    [key: string]: {
+                        [key: string]: unknown;
+                    };
+                };
+                /** @description Variable to reply path: `{"name": "customer.name"}` fills `{{name}}`. Skip it when the names match. */
+                variables?: {
+                    [key: string]: string;
+                };
+                /** @description Said instead of `welcome_message` when one of its variables has no value. Use no variables here. */
+                unknown_caller_welcome?: string | null;
+            } | null;
         };
         /** @description One step of a call. */
         CallEventTurn: {
@@ -7788,6 +7275,97 @@ export interface components {
              */
             attempts: number;
         };
+        /**
+         * @description Test chats only. What each of the agent's tools returns, keyed by
+         *     tool name. The agent sees the value as the tool's result. Script a
+         *     failure as `{"status": "error", "error": "<short_code>"}`. A tool you
+         *     leave out returns `{"status": "ok", "data": {}}`.
+         * @example {
+         *       "book_appointment": {
+         *         "error": "calendar_unavailable",
+         *         "status": "error"
+         *       },
+         *       "lookup_order": {
+         *         "data": {
+         *           "state": "shipped"
+         *         },
+         *         "status": "ok"
+         *       }
+         *     }
+         */
+        ChatToolResults: {
+            [key: string]: unknown;
+        };
+        /**
+         * @description Reseller keys only: act as one of your clients by its user id. Omit
+         *     it to act on your own account.
+         *     [How acting for a client works](/docs/reseller/your-clients/acting-as-clients).
+         * @example 1234
+         */
+        ClientUserId: number;
+        /** @description One Cloud WhatsApp template to send after the call. */
+        CloudWhatsAppTemplate: {
+            /** @description An approved template on the chosen number. */
+            template_id?: number;
+            /**
+             * @description When this template should be sent. After the call, the model reads
+             *     these descriptions to choose which templates fit the conversation.
+             * @example Send when the caller books an appointment.
+             */
+            usage_description?: string;
+            /** @description Send this template after every call, whichever templates the model chooses. */
+            always_send?: boolean;
+            /** @description How to fill each template placeholder. */
+            variable_mappings?: {
+                /**
+                 * @description The placeholder number, as a string.
+                 * @example 1
+                 */
+                index?: string;
+                /** @description The extracted variable whose value fills this placeholder. */
+                extracted_var?: string;
+                /**
+                 * @description A fixed value for this placeholder. When set, it is used
+                 *     instead of the extracted variable.
+                 */
+                static_value?: string;
+                /**
+                 * @description Which input the dashboard shows for this placeholder. It
+                 *     does not change the value sent: a `static_value` is used
+                 *     first, then the extracted variable, then `fallback_value`.
+                 * @enum {string}
+                 */
+                mode?: "variable" | "static";
+                /** @description The value to use when the variable is not extracted. */
+                fallback_value?: string;
+            }[];
+        };
+        /**
+         * @description One query or body parameter of a custom API. With `isLLMGenerated`
+         *     true the agent fills the value from the conversation, guided by
+         *     `description`. With it false, the text in `description` is sent as a
+         *     fixed value.
+         */
+        CustomApiParam: {
+            /** @description The parameter name your endpoint expects. */
+            key: string;
+            /** @description What the agent should put here, or the fixed value when `isLLMGenerated` is false. */
+            description?: string;
+            /**
+             * @default string
+             * @enum {string}
+             */
+            type: "string" | "number" | "boolean" | "object" | "array";
+            /** @description Whether the agent must supply this parameter. */
+            required?: boolean;
+            /**
+             * @description Let the agent fill this value from the conversation.
+             * @default true
+             */
+            isLLMGenerated: boolean;
+            /** @description Nested fields of an `object` or `array` body parameter. Query parameters have no children. */
+            children?: components["schemas"]["CustomApiParam"][];
+        };
         DiscountSale: {
             name: string;
             starts_at: string | null;
@@ -7827,6 +7405,18 @@ export interface components {
             }[];
             max_extra_credit_usd: string;
         };
+        ExtractedVariable: {
+            /**
+             * @description Unique identifier for the variable in the post-call payload.
+             * @example customer_issue
+             */
+            key: string;
+            /**
+             * @description Instruction for the model on what to pull out of the conversation.
+             * @example Identify the main issue the customer is experiencing.
+             */
+            prompt: string;
+        };
         LowerRateSale: {
             name: string;
             starts_at: string | null;
@@ -7850,6 +7440,396 @@ export interface components {
                 rate_per_minute: string;
                 usual_rate_per_minute: string;
             }[];
+        };
+        /** @description Settings every post-call channel shares. */
+        PostCallActionCommon: {
+            enabled?: boolean;
+            /** @description Which sections to include in this action. */
+            include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+            /** @description Variables the model should pull out of the conversation for this action. */
+            extracted_variables?: components["schemas"]["ExtractedVariable"][];
+            /**
+             * @description Call outcomes that fire this action. Omit to use the default
+             *     (`completed`, `voicemail_detected`).
+             */
+            trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+        };
+        /**
+         * @description One post-call action. `type` picks the channel; send the fields of
+         *     that channel plus any of the shared ones. `type` is required when
+         *     adding an action; an update sends only the fields it changes.
+         */
+        PostCallActionInput: {
+            user_id?: components["schemas"]["ClientUserId"];
+            /**
+             * @description The channel. It cannot change after the action is created:
+             *     delete it and add a new one. `google_sheets`, `slack`,
+             *     `salesforce`, `hubspot` and `zoho_bigin` deliver through an
+             *     account connected in the dashboard: pass its id as
+             *     `integration_id` (see List integrations).
+             * @enum {string}
+             */
+            type?: "email" | "webhook" | "omni_crm" | "cloud_whatsapp" | "workflow" | "google_sheets" | "slack" | "salesforce" | "hubspot" | "zoho_bigin";
+            /**
+             * @description `google_sheets`, `slack`, `salesforce`, `hubspot`, `zoho_bigin`
+             *     only, required: the id of your integration of that type.
+             */
+            integration_id?: number;
+            /**
+             * @description `google_sheets` only, required: the id in the sheet's URL, the
+             *     part after `/d/`.
+             * @example 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms
+             */
+            spreadsheet_id?: string;
+            /** @description `google_sheets` only: the sheet's name, for display. */
+            spreadsheet_name?: string;
+            /**
+             * @description `google_sheets` only: the tab to append to. Defaults to `Sheet1`.
+             * @example Calls
+             */
+            worksheet_name?: string;
+            /**
+             * @description `slack` only: the channel id. Send this or `channel_name`.
+             * @example C08RTQ1NY81
+             */
+            channel_id?: string;
+            /**
+             * @description `slack` only: the channel name. Send this or `channel_id`.
+             * @example sales
+             */
+            channel_name?: string;
+            /**
+             * @description `salesforce`: `Lead` (default), `Contact`, `Account`,
+             *     `Opportunity`, `Case`, `Task` or `Product`. `hubspot`, required:
+             *     `contact`, `company`, `deal` or `ticket`. Both send a fixed set of
+             *     fields for the chosen object, so they take no `extracted_variables`.
+             */
+            object_name?: string;
+            /** @description `zoho_bigin` only: log the call in Zoho Bigin. Defaults to true. */
+            create_call_log?: boolean;
+            /** @description `zoho_bigin` only: update a matching contact with what the call captured. Defaults to true. */
+            update_contact?: boolean;
+            /** @description `zoho_bigin` only: create a contact when no contact matches. Defaults to true. */
+            create_contact?: boolean;
+            /**
+             * @description `salesforce` only: `upsert` finds the record by the caller's number
+             *     and updates it or creates it. `create` creates a new record every
+             *     call. Defaults to `create`.
+             * @enum {string}
+             */
+            action?: "create" | "upsert";
+            /**
+             * @description `salesforce` only, with `upsert`: the phone field the caller's number is looked up in. Defaults to `Phone`.
+             * @example Phone
+             */
+            match_field?: string;
+            /** @description `salesforce` only: log the call on the record, with the summary and recording link. Defaults to false. */
+            log_call?: boolean;
+            /** @description `salesforce` only: add the call summary as a note on the record. Defaults to false. */
+            add_note?: boolean;
+            /**
+             * @description `email` only, required: the addresses to notify.
+             * @example [
+             *       "support@acme-corp.io"
+             *     ]
+             */
+            recipients?: string[];
+            /**
+             * Format: uri
+             * @description `webhook` only, required: the endpoint that receives a POST with the call payload.
+             * @example https://crm.acme-corp.io/omnidim-callback
+             */
+            url?: string;
+            /** @description `cloud_whatsapp` only, required: your Cloud WhatsApp number the message is sent from. Also send `template_id` or `templates`, or nothing is sent. */
+            phone_number_id?: number;
+            /** @description `cloud_whatsapp` only: an approved template on that number. */
+            template_id?: number;
+            /** @description `cloud_whatsapp` only: which extracted variable fills each template placeholder. */
+            template_variables?: {
+                /**
+                 * @description The placeholder number, as a string.
+                 * @example 1
+                 */
+                index?: string;
+                /**
+                 * @description The key of the extracted variable whose value fills this placeholder.
+                 * @example customer_name
+                 */
+                extracted_var?: string;
+            }[];
+            /** @description `cloud_whatsapp` only: one or more templates to send. */
+            templates?: components["schemas"]["CloudWhatsAppTemplate"][];
+            /** @description `workflow` only, required: the workflow to run. It must have a published version, or the action is skipped. */
+            workflow_id?: number;
+            /** @description Which sections to include. */
+            include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+            /**
+             * @description Variables the model should pull out of the conversation. A key
+             *     already used by another action on this agent must have the same
+             *     prompt, or the request is refused with `400`. Other actions are
+             *     never changed to match.
+             */
+            extracted_variables?: components["schemas"]["ExtractedVariable"][];
+            /**
+             * @description Call outcomes that fire this action. Omit to use the default
+             *     (`completed`, `voicemail_detected`).
+             */
+            trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+        };
+        /**
+         * @description Side effects that fire once the call ends: email, webhook, Omni CRM,
+         *     Cloud WhatsApp, a workflow, Google Sheets, Slack, Salesforce, HubSpot
+         *     or Zoho Bigin.
+         */
+        PostCallActions: {
+            email?: {
+                enabled?: boolean;
+                /**
+                 * @description Email addresses that should receive the notification.
+                 * @example [
+                 *       "support@example.com"
+                 *     ]
+                 */
+                recipients?: string[];
+                /** @description Which sections to include in the email body. */
+                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                /** @description Variables the model should pull out of the conversation for the email. */
+                extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                /**
+                 * @description Call outcomes that should fire this action. Omit to
+                 *     use the default (`completed`, `voicemail_detected`).
+                 *     Pass an explicit list to also include failed calls,
+                 *     no-answers, busy signals, etc.
+                 * @example [
+                 *       "completed",
+                 *       "voicemail_detected"
+                 *     ]
+                 */
+                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+            };
+            webhook?: {
+                enabled?: boolean;
+                /**
+                 * Format: uri
+                 * @description Endpoint that receives a POST with the call payload.
+                 * @example https://your-webhook-endpoint.com/omnidim-callback
+                 */
+                url?: string;
+                /** @description Which sections to include in the webhook body. */
+                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                /** @description Variables the model should pull out of the conversation for the webhook. */
+                extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                /**
+                 * @description Call outcomes that should fire this webhook. Omit to
+                 *     use the default (`completed`, `voicemail_detected`).
+                 * @example [
+                 *       "completed",
+                 *       "failed"
+                 *     ]
+                 */
+                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+            };
+            /** @description Save the call to Omni CRM. */
+            omni_crm?: {
+                enabled?: boolean;
+                /** @description Which sections to include in this action. */
+                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                /** @description Variables the model should pull out of the conversation for this action. */
+                extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                /**
+                 * @description Call outcomes that fire this action. Omit to use the default
+                 *     (`completed`, `voicemail_detected`).
+                 */
+                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+            };
+            /** @description Send a Cloud WhatsApp template message after the call. */
+            cloud_whatsapp?: {
+                enabled?: boolean;
+                /** @description Which sections to include in this action. */
+                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                /** @description Variables the model should pull out of the conversation for this action. */
+                extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                /**
+                 * @description Call outcomes that fire this action. Omit to use the default
+                 *     (`completed`, `voicemail_detected`).
+                 */
+                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+                /**
+                 * @description The id of your organization's Cloud WhatsApp number the
+                 *     message is sent from.
+                 */
+                phone_number_id?: number;
+                /**
+                 * @description An approved template on that number. A template that is not
+                 *     approved, or that belongs to another number, is refused.
+                 */
+                template_id?: number;
+                /** @description Which extracted variable fills each template placeholder. */
+                template_variables?: {
+                    /**
+                     * @description The placeholder number, as a string.
+                     * @example 1
+                     */
+                    index?: string;
+                    /**
+                     * @description The key of the extracted variable whose value fills this placeholder.
+                     * @example customer_name
+                     */
+                    extracted_var?: string;
+                }[];
+                /** @description One or more templates to send, each with its variable mapping. */
+                templates?: components["schemas"]["CloudWhatsAppTemplate"][];
+            };
+            /** @description Trigger a workflow after the call. */
+            workflow?: {
+                enabled?: boolean;
+                /** @description Which sections to include in this action. */
+                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                /** @description Variables the model should pull out of the conversation for this action. */
+                extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                /**
+                 * @description Call outcomes that fire this action. Omit to use the default
+                 *     (`completed`, `voicemail_detected`).
+                 */
+                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+                /** @description The id of the workflow to run. */
+                workflow_id?: number;
+            };
+            /**
+             * @description Append the call to a Google Sheet. Sending this key replaces the
+             *     agent's Google Sheets actions; leaving it out keeps them.
+             */
+            google_sheets?: {
+                enabled?: boolean;
+                /** @description Which sections to include in this action. */
+                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                /** @description Variables the model should pull out of the conversation for this action. */
+                extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                /**
+                 * @description Call outcomes that fire this action. Omit to use the default
+                 *     (`completed`, `voicemail_detected`).
+                 */
+                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+                /** @description Required. The id of your Google Sheets integration. */
+                integration_id?: number;
+                /** @description Required. The id in the sheet's URL, the part after `/d/`. */
+                spreadsheet_id?: string;
+                spreadsheet_name?: string;
+                /** @description The tab to append to. Defaults to `Sheet1`. */
+                worksheet_name?: string;
+            };
+            /**
+             * @description Post the call to a Slack channel. Sending this key replaces the
+             *     agent's Slack actions; leaving it out keeps them.
+             */
+            slack?: {
+                enabled?: boolean;
+                /** @description Which sections to include in this action. */
+                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                /** @description Variables the model should pull out of the conversation for this action. */
+                extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                /**
+                 * @description Call outcomes that fire this action. Omit to use the default
+                 *     (`completed`, `voicemail_detected`).
+                 */
+                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+                /** @description Required. The id of your Slack integration. */
+                integration_id?: number;
+                /** @description The channel id. Send this or `channel_name`. */
+                channel_id?: string;
+                /** @description The channel name. Send this or `channel_id`. */
+                channel_name?: string;
+            };
+            /**
+             * @description Create or update a Salesforce record from the call. Sends a
+             *     fixed set of fields for the object, so it takes no
+             *     `extracted_variables`. Sending this key replaces the agent's
+             *     Salesforce actions; leaving it out keeps them.
+             */
+            salesforce?: {
+                enabled?: boolean;
+                /** @description Which sections to include in this action. */
+                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                /** @description Variables the model should pull out of the conversation for this action. */
+                extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                /**
+                 * @description Call outcomes that fire this action. Omit to use the default
+                 *     (`completed`, `voicemail_detected`).
+                 */
+                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+                /** @description Required. The id of your Salesforce integration. */
+                integration_id?: number;
+                /**
+                 * @description Defaults to `Lead`.
+                 * @enum {string}
+                 */
+                object_name?: "Lead" | "Contact" | "Account" | "Opportunity" | "Case" | "Task" | "Product";
+                /**
+                 * @description `upsert` finds the record by the caller's number and updates
+                 *     it or creates it. `create` creates a new record every call.
+                 *     Defaults to `create`.
+                 * @enum {string}
+                 */
+                action?: "create" | "upsert";
+                /**
+                 * @description `upsert` only: the phone field the caller's number is looked up in. Defaults to `Phone`.
+                 * @example Phone
+                 */
+                match_field?: string;
+                /** @description Log the call on the record, with the summary and recording link. Defaults to false. */
+                log_call?: boolean;
+                /** @description Add the call summary as a note on the record. Defaults to false. */
+                add_note?: boolean;
+            };
+            /**
+             * @description Create a HubSpot record from the call. Sends a fixed set of
+             *     fields for the object, so it takes no `extracted_variables`.
+             *     Sending this key replaces the agent's HubSpot actions; leaving
+             *     it out keeps them.
+             */
+            hubspot?: {
+                enabled?: boolean;
+                /** @description Which sections to include in this action. */
+                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                /** @description Variables the model should pull out of the conversation for this action. */
+                extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                /**
+                 * @description Call outcomes that fire this action. Omit to use the default
+                 *     (`completed`, `voicemail_detected`).
+                 */
+                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+                /** @description Required. The id of your HubSpot integration. */
+                integration_id?: number;
+                /**
+                 * @description Required.
+                 * @enum {string}
+                 */
+                object_name?: "contact" | "company" | "deal" | "ticket";
+            };
+            /**
+             * @description Log the call in Zoho Bigin. Sending this key replaces the
+             *     agent's Zoho Bigin actions; leaving it out keeps them.
+             */
+            zoho_bigin?: {
+                enabled?: boolean;
+                /** @description Which sections to include in this action. */
+                include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                /** @description Variables the model should pull out of the conversation for this action. */
+                extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                /**
+                 * @description Call outcomes that fire this action. Omit to use the default
+                 *     (`completed`, `voicemail_detected`).
+                 */
+                trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+                /** @description Required. The id of your Zoho Bigin integration. */
+                integration_id?: number;
+                /** @description Log the call. Defaults to true. */
+                create_call_log?: boolean;
+                /** @description Update a matching contact with what the call captured. Defaults to true. */
+                update_contact?: boolean;
+                /** @description Create a contact when no contact matches. Defaults to true. */
+                create_contact?: boolean;
+            };
         };
         PriceList: {
             success: boolean;
@@ -7907,9 +7887,186 @@ export interface components {
             rate_per_whatsapp_message?: string;
             extra_concurrent_call_per_month?: string;
         };
+        /**
+         * @description Reseller-managed dashboard menu access flags. Each property is
+         *     a boolean toggle for a feature area in the child user's
+         *     dashboard. On read endpoints, only flags the reseller
+         *     themselves has enabled are returned (so a child cannot have a
+         *     flag the reseller doesn't have).
+         */
+        ResellerDashboardMenuAccess: {
+            is_bots_menu_access?: boolean;
+            is_leads_access?: boolean;
+            is_voice_cloning_access?: boolean;
+            is_workflow_access?: boolean;
+            is_asr_evaluation_menu_access?: boolean;
+            is_train_with_call_recording_menu_access?: boolean;
+            is_call_logs_menu_access?: boolean;
+            is_call_simulation_menu_access?: boolean;
+            is_omni_crm_access?: boolean;
+            access_to_monitor_live_call?: boolean;
+            is_whatsapp_flow_enabled?: boolean;
+            is_billing_menu_access?: boolean;
+            is_knowledge_base_access?: boolean;
+            is_integration_access?: boolean;
+            is_phone_number_access?: boolean;
+            is_bulk_call_access?: boolean;
+            is_analytics_access?: boolean;
+        };
+        ResellerIdentitySmtpInput: {
+            /** @description Email server host name. */
+            host: string;
+            /** @description Email server port, usually 587 for `starttls` or 465 for `ssl`. */
+            port: number;
+            /** @description Login name. */
+            username?: string;
+            /** @description Login password. Leave it blank to use the saved password. */
+            password?: string;
+            /**
+             * @default starttls
+             * @enum {string}
+             */
+            encryption: "starttls" | "ssl" | "none";
+            /** @description Address your clients' emails are sent from. */
+            from_email?: string;
+        };
+        /**
+         * @description What the markup applies to.
+         *
+         *     - `telephony_outbound`: outbound telephony, per minute.
+         *     - `telephony_inbound`: inbound telephony, per minute.
+         *     - `phone_number`: the monthly rent of a phone number, at purchase and at every renewal.
+         *     - `concurrency`: each extra concurrent call, per month.
+         * @example telephony_outbound
+         * @enum {string}
+         */
+        ResellerMarkupProduct: "telephony_outbound" | "telephony_inbound" | "phone_number" | "concurrency";
+        /** @description Welcome prompts and commands customers see when they open a chat (Meta Cloud numbers only). */
+        WhatsappAutomation: {
+            /** @description Up to 4 welcome prompts a customer can tap to start. */
+            prompts?: string[];
+            /** @description Up to 30 commands a customer can type after `/`. */
+            commands?: {
+                /** @description The command without `/`, no spaces. */
+                name: string;
+                description: string;
+            }[];
+        };
+        /**
+         * @description One contact. `phone_number` is required. Any other key is kept on the
+         *     contact and can fill a template parameter through `variable_mapping`.
+         */
+        WhatsappCampaignContactInput: {
+            /** @description The customer's number in international format, such as `+15551234567`. */
+            phone_number: string;
+            /** @description A name for your team. `name` works too. */
+            contact_name?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        WhatsappImportRequest: {
+            /** @description Your WhatsApp Business Account id, from WhatsApp Manager. */
+            waba_id: string;
+            /** @description A Meta access token that never expires, with both WhatsApp permissions. Stored, never returned. */
+            access_token: string;
+            /** @description Meta's ids for the numbers to connect, as Preview numbers lists them. */
+            phone_number_ids: string[];
+            /** @description Your Meta app's secret. Turns on replies. Stored, never returned. */
+            app_secret?: string;
+        };
+        /**
+         * @description Reply touches to turn on or off; send only the ones to change. Meta
+         *     Cloud numbers only.
+         */
+        WhatsappTouchesInput: {
+            /** @description Mark the customer's message read and show typing while the agent writes. */
+            typing?: boolean;
+            /** @description Send each reply as a reply to the message it answers. */
+            quote?: boolean;
+            /** @description Let the agent react to a message with an emoji. */
+            react?: boolean;
+            /** @description Let the agent send a tap-to-call button, or ask for a location or a phone number. */
+            buttons?: boolean;
+            /** @description Let the agent reply with voice notes. Billed per second of audio; needs `acknowledge_voice_charges`. */
+            voice?: boolean;
+        };
+        /**
+         * @description A complete graph to start a workflow from, in the same shape `getWorkflow`
+         *     returns under `draft`. A workflow you read can be sent back as a new one.
+         *     It is built with the same checks as `editWorkflow` ops. Most callers skip it
+         *     and build with `editWorkflow` instead.
+         */
+        WorkflowGraph: {
+            nodes: {
+                /** @description Lowercase letters, digits and underscores, starting with a letter. Later nodes read this node's output as `{{ context.<id>.<field> }}`. */
+                id: string;
+                /** @description A node type from `listWorkflowNodeTypes`. */
+                type: string;
+                label?: string;
+                position?: {
+                    x?: number;
+                    y?: number;
+                };
+                /** @description The node's settings. The fields come from `getWorkflowNodeType`. */
+                config?: {
+                    [key: string]: unknown;
+                };
+            }[];
+            edges: {
+                /** @description Id of the node the edge starts at. */
+                from: string;
+                /** @description Id of the node the edge ends at. */
+                to: string;
+                /** @description The output of the `from` node. Omit it, or send `default`, for a plain node's only output. */
+                handle?: string;
+            }[];
+        };
+        /**
+         * @description One edit to the draft. Set `op` and the fields that op uses.
+         *
+         *     | `op` | Fields | Effect |
+         *     |---|---|---|
+         *     | `add_node` | `id`, `type`, `label?`, `config?`, `after?`, `handle?`, `position?` | Adds a node. With `after`, it also connects it to that node (on output `handle`). |
+         *     | `update_node` | `id`, `config?`, `label?` | Merges `config` keys into the node. A `null` value removes a key. |
+         *     | `move_node` | `id`, `position` | Moves a node on the canvas. |
+         *     | `delete_node` | `id` | Deletes a node and its edges. |
+         *     | `connect` | `from`, `to`, `handle?` | Adds an edge. |
+         *     | `disconnect` | `from`, `to`, `handle?` | Removes an edge. |
+         */
+        WorkflowOp: {
+            /** @enum {string} */
+            op: "add_node" | "update_node" | "move_node" | "delete_node" | "connect" | "disconnect";
+            /** @description Node id. For `add_node`, lowercase letters, digits and underscores, starting with a letter. It must be new. */
+            id?: string;
+            /** @description `add_node`: a node type from `listWorkflowNodeTypes`. */
+            type?: string;
+            /** @description `add_node`, `update_node`: the name shown on the canvas. */
+            label?: string;
+            /**
+             * @description `add_node`, `update_node`: the node's settings. The fields come from
+             *     `getWorkflowNodeType`. Send a secret back as `********` to keep the
+             *     stored value.
+             */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** @description `add_node`: id of the node to connect the new node to. */
+            after?: string;
+            /** @description `add_node`, `connect`, `disconnect`: the output of the source node. Omit for the default output. */
+            handle?: string;
+            /** @description `add_node`, `move_node`: canvas position. `add_node` places the node for you if you omit it. */
+            position?: {
+                x?: number;
+                y?: number;
+            };
+            /** @description `connect`, `disconnect`: id of the node the edge starts at. */
+            from?: string;
+            /** @description `connect`, `disconnect`: id of the node the edge ends at. */
+            to?: string;
+        };
     };
     responses: {
-        /** @description The key is not a reseller owner or admin, or `organization_id` is not one of your clients. */
+        /** @description The key is not from a reseller owner or a teammate with Manage reseller, or `organization_id` is not one of your clients. */
         ResellerMarkupForbidden: {
             headers: {
                 [name: string]: unknown;
@@ -7918,7 +8075,7 @@ export interface components {
                 /**
                  * @example {
                  *       "error": "forbidden",
-                 *       "error_description": "Access denied. Only the reseller account owner or an admin can use this endpoint."
+                 *       "error_description": "Access denied. Only the reseller account owner or a teammate with Manage reseller can use this endpoint."
                  *     }
                  */
                 "application/json": components["schemas"]["SessionError"];
@@ -7964,6 +8121,21 @@ export interface components {
                  * @example {
                  *       "error": "forbidden",
                  *       "error_description": "Support cases are not available to this credential."
+                 *     }
+                 */
+                "application/json": components["schemas"]["SessionError"];
+            };
+        };
+        /** @description The API key's user can view Voice AI Assistants but not change them, or `user_id` names a client this key may not act for. */
+        SessionWriteForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": "forbidden",
+                 *       "error_description": "You do not have permission to make changes to Voice AI Assistants."
                  *     }
                  */
                 "application/json": components["schemas"]["SessionError"];
@@ -8539,12 +8711,13 @@ export interface operations {
                     /**
                      * @example {
                      *       "error": "insufficient_balance",
-                     *       "error_description": "Balance is low. Please Choose Appropriate plan."
+                     *       "error_description": "Your balance is too low. Top up or choose a plan at https://omnidim.io/billing."
                      *     }
                      */
                     "application/json": components["schemas"]["SessionError"];
                 };
             };
+            403: components["responses"]["SessionWriteForbidden"];
             /** @description Agent not found in your organization. */
             404: {
                 headers: {
@@ -8667,6 +8840,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionError"];
                 };
             };
+            403: components["responses"]["SessionWriteForbidden"];
             /** @description Agent not found in your organization. */
             404: {
                 headers: {
@@ -8768,6 +8942,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionError"];
                 };
             };
+            403: components["responses"]["SessionWriteForbidden"];
             /** @description Session not found in your organization. */
             404: {
                 headers: {
@@ -8853,6 +9028,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: components["responses"]["SessionWriteForbidden"];
             /** @description Session not found in your organization. */
             404: {
                 headers: {
@@ -9111,7 +9287,309 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AgentConfigInput"] & Record<string, never>;
+                "application/json": {
+                    user_id?: components["schemas"]["ClientUserId"];
+                    /**
+                     * @description Name for the agent.
+                     * @example Customer Support Agent
+                     */
+                    name: string;
+                    /**
+                     * @description Initial message the agent will say when answering a call.
+                     * @example Hello! How can I help you today?
+                     */
+                    welcome_message?: string;
+                    /** @description When true, the welcome message is treated as a directive the agent uses to generate a tailored greeting for each call, rather than being spoken word for word. When false, the welcome message is spoken exactly as written. */
+                    is_welcome_message_dynamic?: boolean;
+                    /** @description Allow the caller to interrupt the welcome message. When false, the agent finishes speaking the welcome before listening. */
+                    is_welcome_message_interruption?: boolean;
+                    /** @description Global toggle for whether the caller can interrupt the agent mid-sentence at any point in the call. */
+                    is_interruption_allowed?: boolean;
+                    /**
+                     * @description Key/value map used to substitute placeholders in the agent's
+                     *     prompt and welcome message at call time. Reference a variable
+                     *     in your prompt with `{{variable_name}}`. Useful for
+                     *     personalising the same agent across many calls.
+                     * @example {
+                     *       "customer_name": "Jane Doe",
+                     *       "order_id": "ORD-12345"
+                     *     }
+                     */
+                    dynamic_variables?: {
+                        [key: string]: string;
+                    };
+                    /** @description The agent's prompt sections, each with `title`, `body` and optional `is_enabled`. Sending them replaces the whole list and rebuilds the prompt from the enabled sections in order: each `title` becomes a `# title` heading on its own line, with its `body` below it, the same layout the dashboard uses. A save without `context_breakdown` leaves the prompt unchanged. */
+                    context_breakdown: {
+                        /**
+                         * @description Title of the breakdown.
+                         * @example Purpose
+                         */
+                        title: string;
+                        /**
+                         * @description Body of the breakdown, the detailed prompt content.
+                         * @example This agent helps customers with product inquiries and support issues.
+                         */
+                        body: string;
+                        /**
+                         * @description Whether this section is included in the prompt.
+                         * @default true
+                         */
+                        is_enabled?: boolean;
+                    }[];
+                    /**
+                     * @description `Incoming` for an agent that answers calls, `Outgoing` for one that places them, spelled exactly so. Any other value, `incoming` included, saves as `Outgoing` and the response lists it in `warnings`.
+                     * @enum {string}
+                     */
+                    call_type?: "Incoming" | "Outgoing";
+                    /**
+                     * @description IANA timezone for this agent, for example `Asia/Kolkata`. Sets the local date and time the agent works with during calls. If not set, the account timezone is used as fallback. Pass an empty string to clear it.
+                     * @example America/New_York
+                     */
+                    timezone?: string;
+                    /** @description Configuration for the speech-to-text transcriber. */
+                    transcriber?: {
+                        /**
+                         * @description The speech-to-text provider to use: a `name` from the STT providers list, which returns the ones your organization can use. Leave it out to use your organization's default transcriber.
+                         * @example deepgram_stream
+                         */
+                        provider?: string;
+                        /**
+                         * @description Transcription model for the selected provider. For
+                         *     `deepgram_stream` this is `nova-3` or `nova-2`. Saved only
+                         *     for `deepgram_stream`, `cartesia` and `sarvam`, and only
+                         *     when `provider` is in the same request.
+                         * @example nova-3
+                         */
+                        model?: string;
+                        /**
+                         * @description Language code for the transcriber. Format and supported
+                         *     values depend on the provider (e.g. `en-US` for Deepgram,
+                         *     `hi-IN` for Sarvam). `soniox` takes a list of codes, such as
+                         *     `["en", "hi"]`, and an empty list detects the language. Saved only when `provider` is in the
+                         *     same request and is `deepgram_stream`, `cartesia`, `sarvam`
+                         *     or `soniox`.
+                         * @example en-US
+                         */
+                        language?: string | string[];
+                        /**
+                         * @description Silence timeout in milliseconds.
+                         * @example 400
+                         */
+                        silence_timeout_ms?: number;
+                        /** @description Reduce background noise on the inbound audio stream before transcription. */
+                        should_apply_noise_reduction?: boolean;
+                        /**
+                         * @description How noise reduction works when it is on. `standard` removes background noise and keeps every voice on the call. `advanced` also removes other voices to focus on one primary speaker, which helps in noisy places but can cut out some words. New agents start on `standard`.
+                         * @example advanced
+                         * @enum {string}
+                         */
+                        noise_reduction_mode?: "standard" | "advanced";
+                        /**
+                         * @description Minimum number of words the caller must say before their speech is treated as an interruption. New agents start at 3.
+                         * @example 3
+                         */
+                        interruption_min_words?: number;
+                        /**
+                         * @description Hard upper bound on call length in seconds. The agent will end the call once this is reached.
+                         * @example 600
+                         */
+                        max_call_duration_in_sec?: number;
+                        /**
+                         * @description First nudge spoken when the caller goes silent past the
+                         *     idle threshold. Set `is_first_ideal_message_dynamic` to
+                         *     `true` to have the LLM regenerate this each time.
+                         */
+                        first_ideal_message?: string;
+                        /** @description When true, `first_ideal_message` is treated as a prompt and the LLM generates a fresh nudge each call. */
+                        is_first_ideal_message_dynamic?: boolean;
+                        /** @description Second nudge spoken if silence continues after the first. */
+                        second_ideal_message?: string;
+                        /** @description When true, `second_ideal_message` is treated as a prompt and the LLM generates a fresh nudge each call. */
+                        is_second_ideal_message_dynamic?: boolean;
+                        /** @description Convert numbers from words to digits. */
+                        numerals?: boolean;
+                        /** @description Add punctuation to the transcript. */
+                        punctuate?: boolean;
+                        /** @description Apply smart formatting to the transcript. */
+                        smart_format?: boolean;
+                        /** @description Identify different speakers in the transcript. */
+                        diarize?: boolean;
+                    };
+                    /** @description Configuration for the language model. */
+                    model?: {
+                        /**
+                         * @description The language model to use: a `name` from the LLM providers list, which returns exactly the models your organization can use. Leave it out to use your organization's default model.
+                         * @example gpt-4.1-mini
+                         */
+                        model?: string;
+                        /**
+                         * @description Controls randomness in the model's output (0.0 to 1.0).
+                         * @example 0.7
+                         */
+                        temperature?: number;
+                    };
+                    /** @description Configuration for the text-to-speech voice. `provider` and `voice_id` identify the voice together, so send both to change it. `provider` on its own is not accepted, and a `voice_id` on its own leaves the voice as it was. The other fields here apply independently. Leave out `provider` and `voice_id` to use your organization's default voice. */
+                    voice?: {
+                        /**
+                         * @description The voice provider to use: the `service` of a voice from the voices list, which returns only voices your organization can use. Send `voice_id` alongside it. `provider=featured` lists OmniDimension voices. An agent created without `voice` gets the platform default, a Cartesia voice, which every account can use.
+                         * @example cartesia
+                         */
+                        provider?: string;
+                        /**
+                         * @description The provider's voice identifier, returned in the `name` field of the voices list (not the numeric `id`). Takes effect when `provider` is sent alongside it.
+                         * @example faf0731e-dfb9-4cfc-8119-259a79b27e12
+                         */
+                        voice_id?: string;
+                        /**
+                         * @description Playback speed multiplier for the agent's voice. 1.0 is normal speed.
+                         * @default 1
+                         */
+                        speech_speed?: number;
+                    };
+                    /** @description Configuration for web search capabilities. */
+                    web_search?: {
+                        /** @description Enable or disable web search functionality. */
+                        enabled?: boolean;
+                        /**
+                         * @description The search provider to use.
+                         * @example DuckDuckGo
+                         * @enum {string}
+                         */
+                        provider?: "DuckDuckGo" | "openAI";
+                    };
+                    post_call_actions?: components["schemas"]["PostCallActions"];
+                    /** @description Conditional call transfer to a human agent or another number. */
+                    transfer?: {
+                        enabled?: boolean;
+                        /** @description Transfer through your Custom API integration. */
+                        custom_api_enabled?: boolean;
+                        /** @description Where to transfer the call and under what condition. The first matching condition wins. In an agent update, sending this list replaces all saved options. Omit it to keep them unchanged, or send an empty array to clear them. */
+                        transfer_options?: {
+                            /**
+                             * @description Primary phone number to transfer to. Include country code with leading `+`.
+                             * @example +15551234567
+                             */
+                            number: string;
+                            /**
+                             * @description `static` transfers to `number`. `dynamic` lets the agent
+                             *     pick a number at runtime based on the conversation.
+                             * @default static
+                             * @enum {string}
+                             */
+                            type?: "static" | "dynamic";
+                            /**
+                             * @description Backup numbers for when the primary does not answer.
+                             *     Whether they are tried depends on the carrier: some
+                             *     numbers bought through OmniDimension in India take one
+                             *     transfer number only, so only `number` is dialed. Check
+                             *     `transfer.dialed` on the call log to see what was dialed.
+                             */
+                            backup_numbers?: string[];
+                            /**
+                             * @description Natural-language condition that triggers this transfer option.
+                             * @example Transfer if the customer asks to speak with a human.
+                             */
+                            transfer_condition: string;
+                            /**
+                             * @description Message the agent says to the caller before executing the transfer.
+                             * @example Please hold while I connect you to one of our agents.
+                             */
+                            transfer_message: string;
+                        }[];
+                    };
+                    /** @description Hang up automatically when a condition is met. */
+                    end_call?: {
+                        /** @description Turn ending the call on or off. Leave it out to keep the current setting. `false` also clears `condition` and `message`. */
+                        enabled?: boolean;
+                        /**
+                         * @description Natural-language condition that triggers ending the call. Only evaluated when `enabled` is true.
+                         * @example End the call once the customer's issue is resolved.
+                         */
+                        condition?: string;
+                        /**
+                         * @description What the agent says before hanging up.
+                         * @example Thank you for contacting us. Have a great day!
+                         */
+                        message?: string;
+                        /**
+                         * @description `static` speaks `message` verbatim. `prompt` treats
+                         *     `message_prompt` as an LLM instruction and generates a
+                         *     fresh closing line each call (useful for matching the
+                         *     caller's language and tone).
+                         * @enum {string}
+                         */
+                        message_type?: "static" | "prompt";
+                        /**
+                         * @description LLM prompt used to generate the closing line when `message_type` is `prompt`.
+                         * @example End the call politely in the same language the user is speaking.
+                         */
+                        message_prompt?: string;
+                    };
+                    /** @description Ambient background noise that plays under the agent's voice. */
+                    background_track?: {
+                        /** @description Whether to mix the ambient track under the agent's audio. */
+                        enabled?: boolean;
+                        /**
+                         * @description Ambient track to mix under the agent.
+                         * @enum {string}
+                         */
+                        name?: "call_center" | "filler" | "office" | "office_1" | "restaurant";
+                        /**
+                         * @description Volume level on a 0–1 scale. Default 0.2.
+                         * @default 0.2
+                         */
+                        volume?: number;
+                        /** @description Amount to drop the agent's TTS volume while the ambient track plays, on a 0–1 scale. Helps the voice cut through without raising the overall mix. */
+                        tts_volume_reduction?: number;
+                    };
+                    /** @description Plays a ringing tone after the call is picked up, until the agent starts speaking. */
+                    initial_ringing_sound_enabled?: boolean;
+                    /** @description Voicemail / answering-machine handling for outbound calls. Set this with the nested object shown here; the agent object returns these values as the flat fields `voicemail_enabled` and `voicemail_message`. Voicemail detection is turned on per account. If it is off for yours, ask OmniDimension support to turn it on. */
+                    voicemail?: {
+                        /** @description Detect voicemail and leave your message instead of speaking to a machine. */
+                        enabled?: boolean;
+                        /** @description Message to leave when voicemail is detected. */
+                        message?: string;
+                    };
+                    /**
+                     * @description Languages the agent should support. Pass each language as a display-name string exactly as it appears in the dashboard's language picker. Unrecognized names are skipped, and the request is refused when none is recognized. The order is not kept.
+                     * @example [
+                     *       "English (India)",
+                     *       "Hindi"
+                     *     ]
+                     */
+                    languages?: string[];
+                    /**
+                     * @description With 2+ languages: `follow_user` (default) follows the caller, `ask_once_allow_request` asks once and switches on request, `ask_once` never switches.
+                     * @enum {string}
+                     */
+                    language_switch_strategy?: "follow_user" | "ask_once_allow_request" | "ask_once";
+                    /** @description Accent per language, `{"<language id>": <tone id or null>}`. Get Agent lists the tones. */
+                    language_tone_selections?: {
+                        [key: string]: number | null;
+                    };
+                    /** @description Wait out a phone's call screener on outbound calls. */
+                    screening_detection_enabled?: boolean;
+                    /** @description Caller-memory pool id; `null` turns memory off. */
+                    memory_pool_id?: number | null;
+                    /** @description Looks up an incoming caller in your API before the agent speaks, to fill `{{variables}}` in its welcome and instructions. An update keeps keys you leave out; `null` removes it all. On Jump Starter, Growth and Reseller plans. See [Set up with code](/docs/agent/call-behavior/pre-call-api/set-up-with-code). */
+                    pre_call?: {
+                        /** @description A Custom API that finds a customer by phone number. Required to turn it on. Runs on every incoming call, so it must only read data. */
+                        integration_id?: number;
+                        /** @description What each API input gets: `{"from": "caller"}` (their number), `{"from": "called"}` or `{"value": "text"}`. Inputs named like a phone number get the caller's number anyway. */
+                        inputs?: {
+                            [key: string]: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        /** @description Variable to reply path: `{"name": "customer.name"}` fills `{{name}}`. Skip it when the names match. */
+                        variables?: {
+                            [key: string]: string;
+                        };
+                        /** @description Said instead of `welcome_message` when one of its variables has no value. Use no variables here. */
+                        unknown_caller_welcome?: string | null;
+                    } | null;
+                };
             };
         };
         responses: {
@@ -9574,7 +10052,123 @@ export interface operations {
                  *       ]
                  *     }
                  */
-                "application/json": components["schemas"]["PostCallActionInput"] & unknown;
+                "application/json": {
+                    user_id?: components["schemas"]["ClientUserId"];
+                    /**
+                     * @description The channel. It cannot change after the action is created:
+                     *     delete it and add a new one. `google_sheets`, `slack`,
+                     *     `salesforce`, `hubspot` and `zoho_bigin` deliver through an
+                     *     account connected in the dashboard: pass its id as
+                     *     `integration_id` (see List integrations).
+                     * @enum {string}
+                     */
+                    type: "email" | "webhook" | "omni_crm" | "cloud_whatsapp" | "workflow" | "google_sheets" | "slack" | "salesforce" | "hubspot" | "zoho_bigin";
+                    /**
+                     * @description `google_sheets`, `slack`, `salesforce`, `hubspot`, `zoho_bigin`
+                     *     only, required: the id of your integration of that type.
+                     */
+                    integration_id?: number;
+                    /**
+                     * @description `google_sheets` only, required: the id in the sheet's URL, the
+                     *     part after `/d/`.
+                     * @example 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms
+                     */
+                    spreadsheet_id?: string;
+                    /** @description `google_sheets` only: the sheet's name, for display. */
+                    spreadsheet_name?: string;
+                    /**
+                     * @description `google_sheets` only: the tab to append to. Defaults to `Sheet1`.
+                     * @example Calls
+                     */
+                    worksheet_name?: string;
+                    /**
+                     * @description `slack` only: the channel id. Send this or `channel_name`.
+                     * @example C08RTQ1NY81
+                     */
+                    channel_id?: string;
+                    /**
+                     * @description `slack` only: the channel name. Send this or `channel_id`.
+                     * @example sales
+                     */
+                    channel_name?: string;
+                    /**
+                     * @description `salesforce`: `Lead` (default), `Contact`, `Account`,
+                     *     `Opportunity`, `Case`, `Task` or `Product`. `hubspot`, required:
+                     *     `contact`, `company`, `deal` or `ticket`. Both send a fixed set of
+                     *     fields for the chosen object, so they take no `extracted_variables`.
+                     */
+                    object_name?: string;
+                    /** @description `zoho_bigin` only: log the call in Zoho Bigin. Defaults to true. */
+                    create_call_log?: boolean;
+                    /** @description `zoho_bigin` only: update a matching contact with what the call captured. Defaults to true. */
+                    update_contact?: boolean;
+                    /** @description `zoho_bigin` only: create a contact when no contact matches. Defaults to true. */
+                    create_contact?: boolean;
+                    /**
+                     * @description `salesforce` only: `upsert` finds the record by the caller's number
+                     *     and updates it or creates it. `create` creates a new record every
+                     *     call. Defaults to `create`.
+                     * @enum {string}
+                     */
+                    action?: "create" | "upsert";
+                    /**
+                     * @description `salesforce` only, with `upsert`: the phone field the caller's number is looked up in. Defaults to `Phone`.
+                     * @example Phone
+                     */
+                    match_field?: string;
+                    /** @description `salesforce` only: log the call on the record, with the summary and recording link. Defaults to false. */
+                    log_call?: boolean;
+                    /** @description `salesforce` only: add the call summary as a note on the record. Defaults to false. */
+                    add_note?: boolean;
+                    /**
+                     * @description `email` only, required: the addresses to notify.
+                     * @example [
+                     *       "support@acme-corp.io"
+                     *     ]
+                     */
+                    recipients?: string[];
+                    /**
+                     * Format: uri
+                     * @description `webhook` only, required: the endpoint that receives a POST with the call payload.
+                     * @example https://crm.acme-corp.io/omnidim-callback
+                     */
+                    url?: string;
+                    /** @description `cloud_whatsapp` only, required: your Cloud WhatsApp number the message is sent from. Also send `template_id` or `templates`, or nothing is sent. */
+                    phone_number_id?: number;
+                    /** @description `cloud_whatsapp` only: an approved template on that number. */
+                    template_id?: number;
+                    /** @description `cloud_whatsapp` only: which extracted variable fills each template placeholder. */
+                    template_variables?: {
+                        /**
+                         * @description The placeholder number, as a string.
+                         * @example 1
+                         */
+                        index?: string;
+                        /**
+                         * @description The key of the extracted variable whose value fills this placeholder.
+                         * @example customer_name
+                         */
+                        extracted_var?: string;
+                    }[];
+                    /** @description `cloud_whatsapp` only: one or more templates to send. */
+                    templates?: components["schemas"]["CloudWhatsAppTemplate"][];
+                    /** @description `workflow` only, required: the workflow to run. It must have a published version, or the action is skipped. */
+                    workflow_id?: number;
+                    /** @description Which sections to include. */
+                    include?: ("summary" | "extracted_variables" | "fullConversation" | "sentiment")[];
+                    /**
+                     * @description Variables the model should pull out of the conversation. A key
+                     *     already used by another action on this agent must have the same
+                     *     prompt, or the request is refused with `400`. Other actions are
+                     *     never changed to match.
+                     */
+                    extracted_variables?: components["schemas"]["ExtractedVariable"][];
+                    /**
+                     * @description Call outcomes that fire this action. Omit to use the default
+                     *     (`completed`, `voicemail_detected`).
+                     */
+                    trigger_call_statuses?: ("completed" | "voicemail_detected" | "failed" | "no-answer" | "busy" | "canceled")[];
+                };
             };
         };
         responses: {
@@ -11380,9 +11974,9 @@ export interface operations {
                     /**
                      * @description Optional context information as key-value pairs to be passed to the agent during the call. Can contain any custom fields relevant to your use case.
                      * @example {
-                     *       "user_name": "Jane Doe",
                      *       "account_id": "A-2031",
-                     *       "last_order": "2026-04-15"
+                     *       "last_order": "2026-04-15",
+                     *       "user_name": "Jane Doe"
                      *     }
                      */
                     call_context?: {
@@ -11503,6 +12097,23 @@ export interface operations {
                 };
             };
             401: components["responses"]["ApiUnauthorized"];
+            /** @description The balance is too low to place the call. Top up, then send it again. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "payment_required",
+                     *       "error_description": "Error: Your balance is too low. Top up or choose a plan at https://omnidim.io/billing.",
+                     *       "code": "insufficient_balance"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SessionError"];
+                };
+            };
+            403: components["responses"]["SessionWriteForbidden"];
             /** @description `not_found`: no such agent, or it is not yours. `number_not_found`: `from_number_id` is not one of your numbers. */
             404: {
                 headers: {
@@ -11513,6 +12124,30 @@ export interface operations {
                      * @example {
                      *       "error": "number_not_found",
                      *       "error_description": "From Number With id 2041 not found or access denied"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SessionError"];
+                };
+            };
+            /**
+             * @description Every line your plan allows is busy, or another call is being placed at
+             *     the same moment. Wait the number of seconds in the
+             *     `Retry-After` header, then send the request again.
+             */
+            429: {
+                headers: {
+                    /**
+                     * @description Seconds to wait before the next try.
+                     * @example 5
+                     */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "concurrency_limit_exceeded",
+                     *       "code": "concurrency_limit_exceeded"
                      *     }
                      */
                     "application/json": components["schemas"]["SessionError"];
@@ -12183,7 +12818,17 @@ export interface operations {
     createBulkCall: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Your own unique key for this campaign, for example a fresh UUID.
+                 *     Send the same key when you retry. If the first request already
+                 *     created the campaign, you get that campaign back instead of a second
+                 *     one, so nobody is called twice. The same key with a different request
+                 *     body is refused. Keys are kept for 24 hours.
+                 * @example 9f2c1d40-7a53-4b8e-9b7a-1c2d3e4f5a6b
+                 */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12372,14 +13017,14 @@ export interface operations {
                      *     reaches the agent as context for that one call.
                      * @example [
                      *       {
-                     *         "phone_number": "+15551234567",
+                     *         "account_id": "ACC-12345",
                      *         "customer_name": "John Doe",
-                     *         "account_id": "ACC-12345"
+                     *         "phone_number": "+15551234567"
                      *       },
                      *       {
-                     *         "phone_number": "+15559876543",
-                     *         "customer_name": "Jane Smith",
                      *         "account_id": "ACC-67890",
+                     *         "customer_name": "Jane Smith",
+                     *         "phone_number": "+15559876543",
                      *         "priority": "high"
                      *       }
                      *     ]
@@ -12483,14 +13128,14 @@ export interface operations {
                          *         "unit": "hours"
                          *       },
                          *       {
+                         *         "at": "10:00",
                          *         "delay": 1,
-                         *         "unit": "days",
-                         *         "at": "10:00"
+                         *         "unit": "days"
                          *       },
                          *       {
+                         *         "at": "16:00",
                          *         "delay": 0,
-                         *         "unit": "days",
-                         *         "at": "16:00"
+                         *         "unit": "days"
                          *       }
                          *     ]
                          */
@@ -12618,8 +13263,8 @@ export interface operations {
                      *     call). Match these keys to the variables used in your
                      *     agent's welcome message or prompt.
                      * @example {
-                     *       "name": "Demo User",
-                     *       "interest": "Home Insurance"
+                     *       "interest": "Home Insurance",
+                     *       "name": "Demo User"
                      *     }
                      */
                     custom_variables?: {
@@ -12764,6 +13409,15 @@ export interface operations {
                      *         "daily_start_time": 0,
                      *         "daily_start_time_formatted": "00:00",
                      *         "daily_start_timezone": "America/Los_Angeles",
+                     *         "working_days": [
+                     *           "monday",
+                     *           "tuesday",
+                     *           "wednesday",
+                     *           "thursday",
+                     *           "friday",
+                     *           "saturday",
+                     *           "sunday"
+                     *         ],
                      *         "variable_config": [
                      *           {
                      *             "id": 45,
@@ -13857,6 +14511,24 @@ export interface operations {
                      * @example Asia/Kolkata
                      */
                     daily_start_timezone?: string;
+                    /**
+                     * @description Weekdays the campaign may call on, in the calling window's
+                     *     timezone. On other days it pauses, then resumes by itself on
+                     *     the next working day. Leaving a day out needs both
+                     *     `enable_daily_hard_stop` and `enable_daily_auto_start` on.
+                     *     Hours that run past midnight belong to the day they began.
+                     *     Omit to keep the saved days. Turning either switch off
+                     *     sets every day again.
+                     * @example [
+                     *       "monday",
+                     *       "tuesday",
+                     *       "wednesday",
+                     *       "thursday",
+                     *       "friday",
+                     *       "saturday"
+                     *     ]
+                     */
+                    working_days?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday")[];
                 };
             };
         };
@@ -15465,7 +16137,9 @@ export interface operations {
                         outbound_proxy: string;
                     };
                     /** @description Voicelink needs no details, so you can leave this out. */
-                    voicelink?: Record<string, never>;
+                    voicelink?: {
+                        [key: string]: unknown;
+                    };
                     /** @description Send this when `provider` is `vobiz`. */
                     vobiz?: {
                         /** @description Auth ID, from the Vobiz console dashboard. */
@@ -16674,7 +17348,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The key's user is not the owner or an admin of the organization. */
+            /** @description The key's user is not the owner or a teammate with Manage reseller. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17251,7 +17925,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "error": "forbidden",
-                     *       "error_description": "This user owns the client organization. Block the organization instead."
+                     *       "error_description": "This user owns the client account. Block the client instead."
                      *     }
                      */
                     "application/json": components["schemas"]["SessionError"];
@@ -17281,7 +17955,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "error": "conflict",
-                     *       "error_description": "This user was not blocked by you. Their organization admin can restore them."
+                     *       "error_description": "This user was not blocked by you. Their account admin can restore them."
                      *     }
                      */
                     "application/json": components["schemas"]["SessionError"];
@@ -17638,7 +18312,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "error": "not_found",
-                     *       "error_description": "Client organization not found.",
+                     *       "error_description": "Client not found.",
                      *       "code": "client_not_found",
                      *       "request_id": "req_5d9a1f3e8b02"
                      *     }
@@ -17740,7 +18414,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionError"];
                 };
             };
-            /** @description The key is not a reseller's, or not the owner or an admin. */
+            /** @description The key is not a reseller's, or not from the owner or a teammate with Manage reseller. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17849,7 +18523,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionError"];
                 };
             };
-            /** @description The key is not a reseller's, or not the owner or an admin. */
+            /** @description The key is not a reseller's, or not from the owner or a teammate with Manage reseller. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17957,6 +18631,11 @@ export interface operations {
                     user_id: number;
                     /** @description A name for the key. Must be unique among that user's keys. */
                     name: string;
+                    /**
+                     * @description `true` makes a key that can read but not change anything. Must be a JSON boolean. It cannot be changed later.
+                     * @default false
+                     */
+                    read_only?: boolean;
                 };
             };
         };
@@ -17974,10 +18653,12 @@ export interface operations {
                         name?: string;
                         /** @description The secret. Shown only in this response. */
                         api_key?: string;
+                        /** @description Whether the key can only read. */
+                        read_only?: boolean;
                     };
                 };
             };
-            /** @description The name is missing, or the user already has a key with this name. */
+            /** @description The name is missing, `read_only` is not a JSON boolean, or the user already has a key with this name. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17986,7 +18667,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionError"];
                 };
             };
-            /** @description Your key is not a reseller owner or admin key, or the user's account is blocked. */
+            /** @description Your key is not from a reseller owner or a teammate with Manage reseller, or the user's account is blocked. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18052,7 +18733,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionError"];
                 };
             };
-            /** @description Your key is not a reseller owner or admin key. */
+            /** @description Your key is not from a reseller owner or a teammate with Manage reseller. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18114,6 +18795,24 @@ export interface operations {
                          */
                         reseller_available?: number;
                     };
+                };
+            };
+            /** @description `child_organization_id` or `new_limit` is missing or is not a valid whole number. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionError"];
+                };
+            };
+            /** @description Your key is not a reseller owner or admin key, or the organization is not one of your clients. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionError"];
                 };
             };
         };
@@ -20947,18 +21646,18 @@ export interface operations {
     listMemoryCallers: {
         parameters: {
             query?: {
-                /** @description Part of a phone number or email address. */
-                q?: string;
-                /** @description `true` lists only callers whose number and email point at different people. */
-                conflicts?: "true";
-                /** @description How many callers to skip. */
-                offset?: number;
                 /**
                  * @description Reseller keys only: act as one of your clients by its user id. Omit
                  *     it to act on your own account.
                  *     [How acting for a client works](/docs/reseller/your-clients/acting-as-clients).
                  */
                 user_id?: components["parameters"]["ClientUserId"];
+                /** @description Part of a phone number or email address. */
+                q?: string;
+                /** @description `true` lists only callers whose number and email point at different people. */
+                conflicts?: "true";
+                /** @description How many callers to skip. */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -21481,18 +22180,18 @@ export interface operations {
     listWorkflowExecutions: {
         parameters: {
             query?: {
-                /** @description Only runs in this state. */
-                state?: "running" | "waiting" | "completed" | "failed" | "cancelled";
-                /** @description Only runs started by this call. */
-                call_sid?: string;
-                /** @description How many runs to return. */
-                limit?: number;
                 /**
                  * @description Reseller keys only: act as one of your clients by its user id. Omit
                  *     it to act on your own account.
                  *     [How acting for a client works](/docs/reseller/your-clients/acting-as-clients).
                  */
                 user_id?: components["parameters"]["ClientUserId"];
+                /** @description Only runs in this state. */
+                state?: "running" | "waiting" | "completed" | "failed" | "cancelled";
+                /** @description Only runs started by this call. */
+                call_sid?: string;
+                /** @description How many runs to return. */
+                limit?: number;
             };
             header?: never;
             path: {
@@ -22518,7 +23217,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description `true` for active only, `false` for lifted only, `all` for both. */
-                active?: true | false | "all";
+                active?: boolean | ("true" | "false" | "all");
                 /** @description Find one customer by any spelling of their number. */
                 customer?: string;
                 /** @description Rows per page. */
