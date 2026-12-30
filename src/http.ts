@@ -1,4 +1,24 @@
+import { readFileSync } from "node:fs";
 import { OmniDimensionError } from "./errors.js";
+
+// package.json sits one level above both src/ and build/.
+const { version: SDK_VERSION } = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+) as { version: string };
+
+// Computed once. Only language, runtime, OS and CPU type: nothing that names the machine or user.
+const runtime = process.versions.bun
+  ? { name: "bun", version: process.versions.bun }
+  : process.versions.deno
+    ? { name: "deno", version: process.versions.deno }
+    : { name: "node", version: process.versions.node };
+const CLIENT_INFO: Record<string, string> = {
+  "X-OmniDimension-Lang": "js",
+  "X-OmniDimension-Runtime": runtime.name,
+  "X-OmniDimension-Runtime-Version": runtime.version,
+  "X-OmniDimension-OS": process.platform === "win32" ? "windows" : process.platform,
+  "X-OmniDimension-Arch": process.arch,
+};
 
 export const DEFAULT_BASE_URL = "https://backend.omnidim.io/api/v1";
 
@@ -20,6 +40,7 @@ export interface RequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  defaultTimeout?: number;
 }
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -43,7 +64,7 @@ export class HttpClient {
   readonly baseURL: string;
   private readonly apiKey: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly timeout: number;
+  private readonly timeout: number | undefined;
   private readonly defaultHeaders: Record<string, string>;
 
   constructor(options: ClientOptions) {
@@ -67,7 +88,7 @@ export class HttpClient {
     while (baseEnd > 0 && rawBase[baseEnd - 1] === "/") baseEnd--;
     this.baseURL = rawBase.slice(0, baseEnd);
     this.fetchImpl = fetchImpl;
-    this.timeout = options.timeout ?? 60_000;
+    this.timeout = options.timeout;
     this.defaultHeaders = options.defaultHeaders ?? {};
   }
 
@@ -80,6 +101,9 @@ export class HttpClient {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.apiKey}`,
       Accept: "application/json",
+      // nginx logs count API traffic by SDK and version from this header.
+      "User-Agent": `omnidim-typescript-sdk/${SDK_VERSION}`,
+      ...CLIENT_INFO,
       ...this.defaultHeaders,
       ...options.headers,
     };
@@ -91,7 +115,6 @@ export class HttpClient {
     if (hasBody && !isForm) headers["Content-Type"] = "application/json";
 
     const controller = new AbortController();
-    // Remember the first abort cause, even if the other signal fires before fetch rejects.
     let callerAborted = false;
     const onAbort = () => {
       if (controller.signal.aborted) return;
@@ -102,7 +125,8 @@ export class HttpClient {
       if (options.signal.aborted) onAbort();
       else options.signal.addEventListener("abort", onAbort, { once: true });
     }
-    const timer = setTimeout(() => controller.abort(), this.timeout);
+    const timeout = this.timeout ?? options.defaultTimeout ?? 60_000;
+    const timer = setTimeout(() => controller.abort(), timeout);
 
     let response: Response;
     try {
@@ -119,7 +143,7 @@ export class HttpClient {
         callerAborted
           ? `Request to ${method} ${path} was aborted`
           : timedOut
-            ? `Request to ${method} ${path} timed out after ${this.timeout}ms`
+            ? `Request to ${method} ${path} timed out after ${timeout}ms`
             : `Network error on ${method} ${path}: ${(err as Error).message}`,
       );
     } finally {
@@ -142,11 +166,18 @@ export class HttpClient {
         response.status,
         extractErrorMessage(parsed, response),
         parsed,
+        extractRequestId(parsed, response),
       );
     }
 
     return parsed as T;
   }
+}
+
+function extractRequestId(body: unknown, response: Response): string | undefined {
+  const record = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  const id = response.headers.get("X-Request-Id") ?? record["request_id"] ?? record["ref"];
+  return typeof id === "string" && id ? id : undefined;
 }
 
 function extractErrorMessage(body: unknown, response: Response): string {

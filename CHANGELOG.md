@@ -4,7 +4,37 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.10.1](https://github.com/Omnidim/omnidim-typescript-sdk/compare/v0.10.0...v0.10.1) (2026-12-30)
+
+
+### Fixed
+
+* refresh types from the updated API spec ([#107](https://github.com/Omnidim/omnidim-typescript-sdk/issues/107)) ([bb6de5a](https://github.com/Omnidim/omnidim-typescript-sdk/commit/bb6de5ac80acee2603786faa88353ec0280018ad))
+
+## [0.10.0](https://github.com/Omnidim/omnidim-typescript-sdk/compare/v0.9.1...v0.10.0) (2026-12-24)
+
+
+### Added
+
+* import a number from any provider and cover the whole API ([#105](https://github.com/Omnidim/omnidim-typescript-sdk/issues/105)) ([e771c43](https://github.com/Omnidim/omnidim-typescript-sdk/commit/e771c43c82fa0ba7212f5bc3890a6ac75ac647d3))
+
+## [0.9.1](https://github.com/Omnidim/omnidim-typescript-sdk/compare/v0.9.0...v0.9.1) (2026-12-11)
+
+
+### Fixed
+
+* lead with the OmniDimension name and link the docs on npm ([#101](https://github.com/Omnidim/omnidim-typescript-sdk/issues/101)) ([ec30f31](https://github.com/Omnidim/omnidim-typescript-sdk/commit/ec30f31d960021424f492c4107d782f7aee5180c))
+
+## [0.9.0] - 2026-11-19
+
+### Added
+
+- `client.whatsapp` covers WhatsApp numbers, templates, calling settings, conversations, messages, media uploads, opt-outs and campaigns.
+- `client.integrations` request and response types now come from the API spec.
+- `client.bulkCalls.setRotation` changes how a campaign rotates its numbers, and `client.phoneNumbers.setAutoRenew` switches auto-renew on a number.
+- Every request sends `User-Agent: omnidim-typescript-sdk/<version>`. Set `defaultHeaders` to override it.
+- Every request also sends `X-OmniDimension-Lang`, `-Runtime`, `-Runtime-Version`, `-OS` and `-Arch`. See "What the SDK sends" in the README.
+- `OmniDimensionError.requestId` holds the server's request id (from `X-Request-Id`, or `request_id` or `ref` in the body), and the error message ends with `(request id: ...)`.
 
 ## [0.8.0] - 2026-10-17
 

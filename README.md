@@ -1,6 +1,6 @@
-# @omnidim-ai/sdk
+# OmniDimension TypeScript SDK
 
-Official JavaScript and TypeScript SDK for the [OmniDimension](https://omnidim.io) voice-AI REST API. Manage agents, dispatch calls, run bulk campaigns, knowledge bases, and phone numbers from Node.js.
+Official JavaScript and TypeScript SDK for the [OmniDimension](https://omnidim.io) voice-AI REST API. Build voice AI agents, dispatch calls, run bulk call campaigns, build workflows, and manage knowledge bases, phone numbers, and WhatsApp from Node.js.
 
 ## Install
 
@@ -9,6 +9,16 @@ npm install @omnidim-ai/sdk
 ```
 
 Requires Node.js 20 or later. This is a server-side SDK; do not ship your API key to a browser.
+
+## Let your coding assistant read the docs
+
+Docs MCP lets a coding assistant search the OmniDimension docs and API reference and find the right API call. It needs no sign-in.
+
+```bash
+claude mcp add --transport http omnidim-docs https://docs.omnidim.io/mcp --scope user
+```
+
+For every other client, see the [Docs MCP guide](https://docs.omnidim.io/docs/mcp/docs-server).
 
 ## Quick start
 
@@ -33,14 +43,19 @@ The client exposes one accessor per API area:
 
 | Accessor | Covers |
 |---|---|
-| `client.account` | Wallet balance, minutes remaining, plan, concurrency headroom, auto-recharge |
+| `client.account` | Wallet balance, minutes remaining, plan and add-ons, balance history, payments, referrals, support cases, public prices |
 | `client.agents` | List, create, get, update, delete agents; save, list, diff, restore, rename, and delete version history |
 | `client.calls` | Dispatch outbound calls, list and read call logs |
 | `client.bulkCalls` | Create and manage bulk-call campaigns, live status |
 | `client.knowledgeBase` | Upload, list, attach, detach, delete knowledge files |
-| `client.phoneNumbers` | List numbers, attach, detach, import from Twilio/Exotel/SIP |
-| `client.providers` | List LLM, voice, STT, TTS providers; voice details |
+| `client.phoneNumbers` | List numbers, attach, detach, import from any provider, list released numbers |
+| `client.providers` | List LLM, voice, STT, TTS providers; voice details; providers you can import a number from |
 | `client.integrations` | List, create (custom API, Cal.com), attach to and detach from agents |
+| `client.voices` | Create, list, update, and delete cloned voices; read and regenerate voice samples |
+| `client.workflows` | List, create, edit, validate, publish, activate, test workflows; read executions |
+| `client.whatsapp` | WhatsApp numbers, templates, conversations, messages, and calling |
+| `client.chat` | Text chat sessions with an agent |
+| `client.callerMemory` | What agents remember about each caller |
 | `client.reseller` | Partner operations (requires partner-level credentials) |
 
 Every method returns a promise that resolves to the parsed JSON response, typed from the spec.
@@ -86,11 +101,26 @@ try {
 new OmniDimension({
   apiKey: "...",
   baseURL: "https://backend.omnidim.io/api/v1", // override the API host
-  timeout: 60000,                                // per-request timeout in ms
+  timeout: 60000,                                // per-request timeout in ms, 90000 for importNumber
   fetch: customFetch,                            // custom fetch implementation
   defaultHeaders: { "X-My-Header": "value" },    // headers on every request
 });
 ```
+
+## What the SDK sends
+
+Every request carries these headers so we can see which SDK versions and platforms use the API. They name no machine, user or path. Pass `defaultHeaders` to override any of them.
+
+| Header | Meaning | Example |
+|---|---|---|
+| `User-Agent` | SDK name and version | `omnidim-typescript-sdk/<version>` |
+| `X-OmniDimension-Lang` | SDK language | `js` |
+| `X-OmniDimension-Runtime` | JavaScript runtime | `node`, `bun`, `deno` |
+| `X-OmniDimension-Runtime-Version` | Runtime version | `20.11.1` |
+| `X-OmniDimension-OS` | Operating system | `linux`, `darwin`, `windows` |
+| `X-OmniDimension-Arch` | CPU type | `x64`, `arm64` |
+
+When the server sends a request id, `OmniDimensionError.requestId` holds it and the error message ends with `(request id: ...)`. Quote it when you contact support.
 
 ## Types
 

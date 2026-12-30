@@ -140,4 +140,20 @@ export class Agents {
       { query },
     );
   }
+
+  publish(agentId: number | string, body?: BodyOf<"publishAgent">) {
+    return this.http.request<ResultOf<"publishAgent">>("POST", `/agents/${agentId}/publish`, { body });
+  }
+
+  unpublish(agentId: number | string, body?: BodyOf<"unpublishAgent">) {
+    return this.http.request<ResultOf<"unpublishAgent">>("POST", `/agents/${agentId}/unpublish`, { body });
+  }
+
+  publishVersion(agentId: number | string, versionNumber: number | string, body?: BodyOf<"publishAgentVersion">) {
+    return this.http.request<ResultOf<"publishAgentVersion">>("POST", `/agents/${agentId}/versions/${versionNumber}/publish`, { body });
+  }
+
+  createDemoLink(agentId: number | string, body: BodyOf<"createAgentDemoLink">) {
+    return this.http.request<ResultOf<"createAgentDemoLink">>("POST", `/agents/${agentId}/demo_links`, { body });
+  }
 }

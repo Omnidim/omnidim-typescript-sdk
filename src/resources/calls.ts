@@ -18,4 +18,8 @@ export class Calls {
   getLog(callLogId: number | string) {
     return this.http.request<ResultOf<"getCallLog">>("GET", `/calls/logs/${callLogId}`);
   }
+
+  getEvents(callLogId: number | string, query?: QueryOf<"getCallEvents">) {
+    return this.http.request<ResultOf<"getCallEvents">>("GET", `/calls/logs/${callLogId}/events`, { query });
+  }
 }

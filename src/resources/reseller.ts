@@ -216,6 +216,18 @@ export class Reseller {
       { body: form },
     );
   }
+
+  listMarkups() {
+    return this.http.request<ResultOf<"listResellerMarkups">>("GET", "/reseller/markups");
+  }
+
+  setMarkup(body: BodyOf<"setResellerMarkup">) {
+    return this.http.request<ResultOf<"setResellerMarkup">>("POST", "/reseller/markups", { body });
+  }
+
+  removeMarkup(body: BodyOf<"removeResellerMarkup">) {
+    return this.http.request<ResultOf<"removeResellerMarkup">>("POST", "/reseller/markups/remove", { body });
+  }
 }
 
 /** The fields sent beside a KYC document upload. */

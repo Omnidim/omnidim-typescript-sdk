@@ -33,4 +33,8 @@ export class Providers {
   getVoice(voiceId: number | string) {
     return this.http.request<ResultOf<"getVoice">>("GET", `/providers/voice/${voiceId}`);
   }
+
+  listPhoneNumberProviders() {
+    return this.http.request<ResultOf<"listPhoneNumberProviders">>("GET", "/providers/phone_numbers");
+  }
 }
