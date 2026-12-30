@@ -14,6 +14,8 @@ on:
   schedule:
     - cron: "0 5 * * *"
 
+concurrency: regen-types
+
 jobs:
   regen:
     runs-on: ubuntu-latest
@@ -29,6 +31,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run regen
+      - name: Name the pull request after what changed
+        id: change
+        run: |
+          if git diff --quiet -- src/resources; then
+            echo "title=fix: refresh types from the updated API spec" >> "$GITHUB_OUTPUT"
+            echo "methods=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "title=feat: add methods for new API operations" >> "$GITHUB_OUTPUT"
+            echo "methods=true" >> "$GITHUB_OUTPUT"
+          fi
       # No typecheck step. The PR this opens is authored by the app, so ci.yml
       # runs on it across every supported Node version. Checking here as well
       # would only mean that a spec change which breaks the types arrives as no
@@ -45,28 +57,34 @@ jobs:
           # missing variable fails as "appId option is required".
           app-id: "4881703"
           private-key: ${{ secrets.SPEC_BOT_PRIVATE_KEY }}
+      - name: Turn off an earlier auto-merge before adding methods
+        if: steps.change.outputs.methods == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          armed=$(gh pr list --head chore/regen-types --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest) | .number')
+          [ -z "$armed" ] || gh pr merge "$armed" --disable-auto
       - name: Open PR if the spec changed
         id: pr
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ steps.token.outputs.token }}
-          # A fix: title ships the new types as a patch release.
-          commit-message: "fix: refresh types from the updated API spec"
+          commit-message: ${{ steps.change.outputs.title }}
           branch: chore/regen-types
           delete-branch: true
-          title: "fix: refresh types from the updated API spec"
+          title: ${{ steps.change.outputs.title }}
           body: |
             The upstream OpenAPI spec changed. This PR regenerates
             `src/generated/types.ts` and updates the spec hash in `.spec.yml`.
 
-            Merging adds this to the next release PR as a patch. A new
-            method is a `feat:` PR of its own.
+            If only types changed, this PR merges itself when the required
+            checks pass.
 
-            This PR sets itself to auto-merge. It lands when the required
-            checks pass and not otherwise: a new operation with no method
-            fails `tests/spec-coverage.test.ts`, and a type that stops
-            compiling fails the typecheck. Nothing reaches npm until an
-            approver merges the release PR.
+            If it adds methods, a person merges it. Read each new method name
+            first, because a released name cannot change. The run log lists the
+            operations that need a method written by hand, and why.
+
+            Nothing reaches npm until an approver merges the release PR.
 
       # A types-only refresh changes nothing a person has to decide on. The
       # cases that would (a new operation with no method, a type that no
@@ -80,14 +98,15 @@ jobs:
       # with "Pull request is in clean status". A fast dispatch hits the second
       # case, so the arm-then-merge fallback is what makes both land.
       - name: Auto-merge the refresh once its checks pass
-        if: steps.pr.outputs.pull-request-number != ''
+        if: steps.pr.outputs.pull-request-number != '' && steps.change.outputs.methods == 'false'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           PR: ${{ steps.pr.outputs.pull-request-number }}
+          HEAD: ${{ steps.pr.outputs.pull-request-head-sha }}
         run: |
-          gh pr merge "$PR" --auto --squash --delete-branch && exit 0
+          gh pr merge "$PR" --auto --squash --delete-branch --match-head-commit "$HEAD" && exit 0
           echo "Could not arm auto-merge; the PR is likely already green. Merging it."
-          gh pr merge "$PR" --squash --delete-branch
+          gh pr merge "$PR" --squash --delete-branch --match-head-commit "$HEAD"
 
       # A regen that dies before opening a PR leaves nothing behind, and a red
       # scheduled run in a tab nobody has open is how the spec drifted in the

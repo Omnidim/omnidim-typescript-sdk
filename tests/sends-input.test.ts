@@ -8,6 +8,14 @@ type Method = (...input: unknown[]) => Promise<unknown>;
 type Client = Record<string, Record<string, Method>>;
 
 const cases: [string, (c: Client) => Promise<unknown>, typeof BODY | undefined, typeof QUERY | undefined][] = [
+  ["agents.get", (c) => c.agents.get(7, QUERY), undefined, QUERY],
+  ["agents.delete", (c) => c.agents.delete(7, QUERY), undefined, QUERY],
+  ["agents.restoreVersion", (c) => c.agents.restoreVersion(7, 7, BODY), BODY, undefined],
+  ["bulkCalls.get", (c) => c.bulkCalls.get(7, QUERY), undefined, QUERY],
+  ["bulkCalls.start", (c) => c.bulkCalls.start(7, BODY), BODY, undefined],
+  ["calls.getLog", (c) => c.calls.getLog(7, QUERY), undefined, QUERY],
+  ["knowledgeBase.list", (c) => c.knowledgeBase.list(QUERY), undefined, QUERY],
+  ["integrations.removeFromAgent", (c) => c.integrations.removeFromAgent(7, 7, QUERY), undefined, QUERY],
   ["agents.publish", (c) => c.agents.publish(7, BODY), BODY, undefined],
   ["agents.unpublish", (c) => c.agents.unpublish(7, BODY), BODY, undefined],
   ["agents.publishVersion", (c) => c.agents.publishVersion(7, 7, BODY), BODY, undefined],
@@ -41,6 +49,24 @@ const cases: [string, (c: Client) => Promise<unknown>, typeof BODY | undefined, 
   ["callerMemory.listCallers", (c) => c.callerMemory.listCallers(QUERY), undefined, QUERY],
   ["callerMemory.getCaller", (c) => c.callerMemory.getCaller(7, QUERY), undefined, QUERY],
 ];
+
+describe("a method passed straight to map keeps its old request", () => {
+  it.each([
+    ["agents.create", (c: Client) => [BODY, BODY].map(c.agents.create, c.agents), BODY],
+    ["bulkCalls.create", (c: Client) => [BODY, BODY].map(c.bulkCalls.create, c.bulkCalls), BODY],
+    ["bulkCalls.start", (c: Client) => [7, 7].map(c.bulkCalls.start, c.bulkCalls), undefined],
+    ["agents.get", (c: Client) => [7, 7].map(c.agents.get, c.agents), undefined],
+  ] as const)("%s ignores the list index", async (_name, call, body) => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}", { status: 200 }));
+    const client = new OmniDimension({ apiKey: "test-api-key-1234", fetch: fetch as unknown as typeof globalThis.fetch });
+    await Promise.all(call(client as unknown as Client));
+    for (const [url, init] of fetch.mock.calls) {
+      expect(new Headers(init?.headers).has("Idempotency-Key")).toBe(false);
+      expect(init?.body ? JSON.parse(init.body as string) : undefined).toEqual(body);
+      expect(new URL(url).search).toBe("");
+    }
+  });
+});
 
 describe("every method sends what it is given", () => {
   it.each(cases)("%s", async (_name, call, body, query) => {

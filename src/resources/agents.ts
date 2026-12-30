@@ -10,13 +10,16 @@ export class Agents {
   }
 
   /** Create a new agent. */
-  create(body: BodyOf<"createAgent">) {
-    return this.http.request<ResultOf<"createAgent">>("POST", "/agents/create", { body });
+  create(body: BodyOf<"createAgent">, idempotencyKey?: string) {
+    return this.http.request<ResultOf<"createAgent">>("POST", "/agents/create", {
+      body,
+      headers: typeof idempotencyKey === "string" ? { "Idempotency-Key": idempotencyKey } : undefined,
+    });
   }
 
   /** Retrieve a single agent by id. */
-  get(agentId: number | string) {
-    return this.http.request<ResultOf<"getAgent">>("GET", `/agents/${agentId}`);
+  get(agentId: number | string, query?: QueryOf<"getAgent">) {
+    return this.http.request<ResultOf<"getAgent">>("GET", `/agents/${agentId}`, { query });
   }
 
   /** Update an agent's configuration. */
@@ -25,8 +28,8 @@ export class Agents {
   }
 
   /** Delete an agent. */
-  delete(agentId: number | string) {
-    return this.http.request<ResultOf<"deleteAgent">>("DELETE", `/agents/${agentId}`);
+  delete(agentId: number | string, query?: QueryOf<"deleteAgent">) {
+    return this.http.request<ResultOf<"deleteAgent">>("DELETE", `/agents/${agentId}`, { query });
   }
 
   /** List an agent's saved config versions, newest first. */
@@ -65,10 +68,11 @@ export class Agents {
   }
 
   /** Restore a version onto the live agent (saves the current state first). */
-  restoreVersion(agentId: number | string, versionNumber: number | string) {
+  restoreVersion(agentId: number | string, versionNumber: number | string, body?: BodyOf<"restoreAgentVersion">) {
     return this.http.request<ResultOf<"restoreAgentVersion">>(
       "POST",
       `/agents/${agentId}/versions/${versionNumber}/restore`,
+      { body },
     );
   }
 
@@ -86,10 +90,11 @@ export class Agents {
   }
 
   /** Delete a saved version. */
-  deleteVersion(agentId: number | string, versionNumber: number | string) {
+  deleteVersion(agentId: number | string, versionNumber: number | string, query?: QueryOf<"deleteAgentVersion">) {
     return this.http.request<ResultOf<"deleteAgentVersion">>(
       "DELETE",
       `/agents/${agentId}/versions/${versionNumber}`,
+      { query },
     );
   }
 
