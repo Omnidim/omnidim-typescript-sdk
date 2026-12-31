@@ -115,9 +115,14 @@ export class HttpClient {
     if (hasBody && !isForm) headers["Content-Type"] = "application/json";
 
     const controller = new AbortController();
-    const onAbort = () => controller.abort();
+    let callerAborted = false;
+    const onAbort = () => {
+      if (controller.signal.aborted) return;
+      callerAborted = true;
+      controller.abort();
+    };
     if (options.signal) {
-      if (options.signal.aborted) controller.abort();
+      if (options.signal.aborted) onAbort();
       else options.signal.addEventListener("abort", onAbort, { once: true });
     }
     const timeout = this.timeout ?? options.defaultTimeout ?? 60_000;
@@ -132,12 +137,14 @@ export class HttpClient {
         signal: controller.signal,
       });
     } catch (err) {
-      const aborted = controller.signal.aborted;
+      const timedOut = controller.signal.aborted && !callerAborted;
       throw new OmniDimensionError(
         0,
-        aborted
-          ? `Request to ${method} ${path} timed out after ${timeout}ms`
-          : `Network error on ${method} ${path}: ${(err as Error).message}`,
+        callerAborted
+          ? `Request to ${method} ${path} was aborted`
+          : timedOut
+            ? `Request to ${method} ${path} timed out after ${timeout}ms`
+            : `Network error on ${method} ${path}: ${(err as Error).message}`,
       );
     } finally {
       clearTimeout(timer);
